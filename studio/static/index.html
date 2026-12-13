@@ -27,6 +27,9 @@
     #message { min-height: 22px; color: #b7c8d8; }
     #analysis { margin-top: 18px; }
     .analysis-agent { border-top: 1px solid #2a3541; padding: 10px 0; }
+    .ai-report { border-top: 1px solid #2a3541; padding: 14px 0; }
+    .ai-content { white-space: pre-wrap; overflow-wrap: anywhere; color: #cbd5df; line-height: 1.55; }
+    .ai-meta { color: #9eacba; font-size: 12px; }
     @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
   </style>
 </head>
@@ -43,6 +46,12 @@
       <div class="notice">Modalità sicura: ispezione repository in sola lettura. Nessun agente modifica file, esegue comandi o invia modifiche a GitHub.</div>
       <button id="analyze" type="button">Analizza repository in sola lettura</button>
       <div id="analysis"></div>
+      <h2 style="margin-top:24px">Analisi AI multi-agente</h2>
+      <p class="muted">Cinque specialisti analizzano separatamente le evidenze assegnate; l'Orchestrator consolida i risultati. I contenuti testuali selezionati vengono inviati a OpenAI.</p>
+      <label for="ai-question">Obiettivo dell'analisi</label>
+      <textarea id="ai-question" maxlength="2000" placeholder="Es. Valuta lo stato attuale del progetto, le lacune tecniche e le priorità prima di iniziare lo sviluppo."></textarea>
+      <button id="ai-run" type="button">Avvia analisi AI in sola lettura</button>
+      <div id="ai-results"></div>
       <form id="task-form">
         <label for="title">Titolo</label>
         <input id="title" minlength="3" maxlength="160" required placeholder="Es. Analizzare la pipeline di build OpenGOAL">
@@ -108,9 +117,49 @@ async function analyzeRepository() {
   }
 }
 $('analyze').addEventListener('click', analyzeRepository);
+async function runAIAnalysis() {
+  const question = $('ai-question').value.trim();
+  if (!question) {
+    $('ai-results').textContent = 'Inserisci prima l’obiettivo dell’analisi.';
+    return;
+  }
+  $('ai-run').disabled = true;
+  $('ai-results').textContent = 'Gli specialisti stanno analizzando le evidenze. L’operazione può richiedere alcuni minuti…';
+  try {
+    const report = await api('/api/workspace/analyze-ai', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({question})
+    });
+    const specialistHtml = report.specialist_reports.map(item =>
+      '<div class="ai-report"><strong>' + esc(item.agent_name) + '</strong>' +
+      '<p class="ai-meta">Evidenze: ' + item.evidence_files.map(esc).join(', ') + '</p>' +
+      '<div class="ai-content">' + esc(item.content) + '</div></div>'
+    ).join('');
+    const orchestratorHtml = report.orchestrator_report ?
+      '<div class="ai-report"><h3>Consolidamento Lead Orchestrator</h3><div class="ai-content">' +
+      esc(report.orchestrator_report.content) + '</div></div>' :
+      '<div class="notice">Il consolidamento dell’Orchestrator non è riuscito.</div>';
+    const errorsHtml = report.errors.length ?
+      '<div class="notice"><strong>Agenti con errori</strong><ul>' +
+      report.errors.map(e => '<li>' + esc(e.agent_id) + ': ' + esc(e.message) + '</li>').join('') +
+      '</ul></div>' : '';
+    $('ai-results').innerHTML = '<p class="ai-meta">Provider: ' + esc(report.provider) +
+      ' · Modello: ' + esc(report.model) + ' · Repository: ' + esc(report.workspace_root_name) +
+      ' · Modalità: sola lettura</p>' + orchestratorHtml + '<h3>Report specialistici</h3>' +
+      specialistHtml + errorsHtml + '<div class="notice">' +
+      report.limitations.map(esc).join('<br>') + '</div>';
+  } catch (error) {
+    $('ai-results').textContent = 'Analisi non completata: ' + error.message;
+  } finally {
+    $('ai-run').disabled = false;
+  }
+}
+$('ai-run').addEventListener('click', runAIAnalysis);
 async function refresh() {
   const [agents, tasks, health] = await Promise.all([api('/api/agents'), api('/api/tasks'), api('/api/health')]);
-  $('health').textContent = 'Sistema online · ' + health.mode;
+  $('health').textContent = 'Sistema online · ' + health.mode +
+    (health.ai && health.ai.configured ? ' · OpenAI configurato' : ' · OpenAI non configurato');
   $('agents').innerHTML = agents.map(a => '<div class="agent"><strong>' + esc(a.name) + '</strong><div>' + esc(a.specialty) + '</div><small class="muted">' + esc(a.mode) + '</small></div>').join('');
   $('agent').innerHTML = '<option value="">Assegnazione automatica</option>' + agents.map(a => '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>').join('');
   $('tasks').innerHTML = tasks.length ? tasks.slice(0, 8).map(t => '<div class="task"><strong>' + esc(t.title) + '</strong><span class="muted">' + esc((t.assigned_agents || [t.assigned_agent]).join(', ')) + ' · ' + esc(t.status) + '</span></div>').join('') : 'Nessuna attività ancora.';
