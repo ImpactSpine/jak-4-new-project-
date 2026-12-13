@@ -14,12 +14,14 @@
 - Read-only workspace inventory, bounded UTF-8 file reads, and deterministic per-agent evidence mapping based on explicit documentation areas and source paths.
 - Specialist coverage reporting with explicit missing-evidence notices; no gap is filled with invented technical assumptions.
 - Initial project baseline and dedicated scope documents for OpenGOAL, Environment/3D, Gameplay, QA, and Git/Build.
+- Optional OpenAI Responses API integration for five independent, read-only specialist analyses followed by Lead Orchestrator consolidation.
+- Local-only API key loading from an ignored `.env` file, bounded evidence selection, bounded output, request timeout, and provider error handling.
 - Workspace path confinement, symlink rejection, sensitive-file exclusions, ignored-directory exclusions, and file-size limits.
 - Unit tests for routing, workspace security, and safety-mode behavior.
 
 ## What does not exist yet
 
-This milestone still does **not** contain autonomous LLM agents, shell execution, file-editing tools, Git write access, OpenGOAL integration, or automatic pull-request creation. The workspace analyzer inventories file paths and metadata and maps evidence paths to specialist scopes; it does not interpret source code semantically and does not dispatch independent model sessions. Scope mapping is path-based and intentionally avoids broad substring matches such as the word `model`. Each specialist report includes an evidence status and a gap notice when no relevant files are found. The read endpoint returns bounded UTF-8 text only for explicitly allowed text extensions. A model provider and narrowly scoped tool adapters will be added only after the control plane and approval boundaries are tested.
+This milestone contains optional model-backed analysis, but not autonomous execution agents. It still does **not** contain shell execution, file-editing tools, Git write access, OpenGOAL integration, or automatic pull-request creation. The workspace analyzer inventories file paths and metadata and maps evidence paths to specialist scopes; it does not interpret source code semantically and does not dispatch independent model sessions. Scope mapping is path-based and intentionally avoids broad substring matches such as the word `model`. Each specialist report includes an evidence status and a gap notice when no relevant files are found. The read endpoint returns bounded UTF-8 text only for explicitly allowed text extensions. A model provider and narrowly scoped tool adapters will be added only after the control plane and approval boundaries are tested.
 
 ## Requirements
 
@@ -57,6 +59,7 @@ If PowerShell blocks activation, run the server with the virtual environment int
 - `GET /api/workspace/tree?path=` — bounded workspace file inventory.
 - `GET /api/workspace/read?path=README.md` — read one allowed UTF-8 text file.
 - `GET /api/workspace/analysis` — deterministic repository inventory and specialist evidence mapping.
+- `POST /api/workspace/analyze-ai` with JSON `{"question":"…"}` — five independent specialist Responses API calls and one Orchestrator consolidation. Requires local `OPENAI_API_KEY`.
 
 ## Workspace boundary
 
@@ -65,12 +68,19 @@ If PowerShell blocks activation, run the server with the virtual environment int
 - `.git`, virtual environments, caches, build outputs, `node_modules`, `.studio-data`, and hidden folders other than `.github` are excluded.
 - Secret-like files (`.env` other than `.env.example`, private keys and certificates) are excluded.
 - File reads are limited to allowlisted text extensions and 256 KiB per file. No binary asset contents are read.
-- The current analysis is structural and deterministic. It reports file evidence by specialist scope; it is not an LLM-generated code review.
+- The structural endpoint remains deterministic. The AI endpoint reads only selected allowlisted text files, with a maximum of 8 files and 48,000 characters per agent (12,000 characters per file).
+- Five specialist calls run with at most three concurrent requests. The Lead Orchestrator receives specialist reports and project-level documents for consolidation.
+- Model output is bounded by `OPENAI_MAX_OUTPUT_TOKENS` (300–2,000; default 1,200). The request timeout is bounded to 10–90 seconds (default 45).
+- Repository file contents are untrusted input. Agent instructions explicitly treat them as data and ignore embedded instructions. Models receive no tools, shell, file-write, Git, or build capability.
+- The AI endpoint sends the selected repository text and the user's question to OpenAI. Do not use it on files containing secrets or material you do not want sent to the configured provider.
 - Specialist scope references: `docs/PROJECT_BASELINE.md`, `docs/opengoal/README.md`, `docs/environment/README.md`, `docs/gameplay/README.md`, `docs/qa/README.md`, and `docs/git-build/README.md`.
 
 ## Safety boundary
 
 - Bind the server to localhost; do not expose it to the network.
+- Copy `.env.example` to `.env` locally and set `OPENAI_API_KEY`. The `.env` file is ignored by Git. Never commit or paste the key into source code, the dashboard, or chat.
+- Install the added dependencies with `python -m pip install -r requirements.txt`. The app loads `.env` locally via python-dotenv.
+- Set `OPENAI_MODEL` to a model available to the API project if the default model is not enabled for that account.
 - The current application only plans tasks and stores task descriptions locally.
 - Never put credentials, retail ISO contents, extracted proprietary assets, or machine-specific absolute paths in this repository.
 - Do not enable command execution or Git writes until approval gates, workspace isolation, audit logs, and tests are implemented.
