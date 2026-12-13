@@ -7,12 +7,14 @@ on:
       - "foundation/**"
       - "dev/**"
       - "feature/**"
+      - "fix/**"
   pull_request:
     branches:
       - main
       - "foundation/**"
       - "dev/**"
       - "feature/**"
+      - "fix/**"
 
 permissions:
   contents: read
@@ -23,6 +25,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
