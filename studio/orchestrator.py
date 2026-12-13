@@ -81,6 +81,10 @@ def choose_agents(request: TaskRequest) -> list[str]:
             agent_id for agent_id, score in scores.items()
             if score > 0
         ]
+        # Broad project-level requests still need a complete team when
+        # the wording does not mention any individual specialist domain.
+        if not specialists:
+            specialists = list(SPECIALIST_KEYWORDS)
         return ["orchestrator", *specialists]
 
     ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))
