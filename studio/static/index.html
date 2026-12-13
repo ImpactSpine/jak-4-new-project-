@@ -51,6 +51,7 @@
       <label for="ai-question">Obiettivo dell'analisi</label>
       <textarea id="ai-question" maxlength="2000" placeholder="Es. Valuta lo stato attuale del progetto, le lacune tecniche e le priorità prima di iniziare lo sviluppo."></textarea>
       <button id="ai-run" type="button">Avvia analisi AI in sola lettura</button>
+      <button id="ai-retry" type="button" hidden>Riprova solo il consolidamento</button>
       <div id="ai-results"></div>
       <form id="task-form">
         <label for="title">Titolo</label>
@@ -117,6 +118,41 @@ async function analyzeRepository() {
   }
 }
 $('analyze').addEventListener('click', analyzeRepository);
+let lastAnalysisId = null;
+function renderAIReport(report) {
+  lastAnalysisId = report.analysis_id || lastAnalysisId;
+  const specialistHtml = report.specialist_reports.map(item =>
+    '<div class="ai-report"><strong>' + esc(item.agent_name) + '</strong>' +
+    '<p class="ai-meta">Evidenze: ' + item.evidence_files.map(esc).join(', ') + '</p>' +
+    '<div class="ai-content">' + esc(item.content) + '</div></div>'
+  ).join('');
+  const orchestrator = report.orchestrator_report;
+  const orchestratorHtml = orchestrator ?
+    '<div class="ai-report"><h3>Consolidamento Lead Orchestrator' + (orchestrator.status === 'fallback' ? ' · Riserva' : '') + '</h3><div class="ai-content">' +
+    esc(orchestrator.content) + '</div></div>' :
+    '<div class="notice">Consolidamento non disponibile.</div>';
+  const errorsHtml = report.errors.length ?
+    '<div class="notice"><strong>Diagnostica</strong><ul>' +
+    report.errors.map(e => '<li>' + esc(e.agent_id) + ': ' + esc(e.message) + '</li>').join('') +
+    '</ul></div>' : '';
+  $('ai-results').innerHTML = '<p class="ai-meta">Provider: ' + esc(report.provider) +
+    ' · Modello: ' + esc(report.model) + ' · Repository: ' + esc(report.workspace_root_name) +
+    ' · Modalità: sola lettura</p>' + orchestratorHtml + '<h3>Report specialistici</h3>' +
+    specialistHtml + errorsHtml + '<div class="notice">' +
+    report.limitations.map(esc).join('<br>') + '</div>';
+  $('ai-retry').hidden = !(lastAnalysisId && orchestrator && orchestrator.status === 'fallback');
+}
+async function retryConsolidation() {
+  if (!lastAnalysisId) return;
+  $('ai-retry').disabled = true;
+  try {
+    const report = await api('/api/workspace/analyze-ai/' + encodeURIComponent(lastAnalysisId) + '/consolidate', {method:'POST'});
+    renderAIReport(report);
+  } catch (error) {
+    $('ai-results').insertAdjacentHTML('afterbegin', '<div class="notice">Nuovo tentativo non riuscito: ' + esc(error.message) + '</div>');
+  } finally { $('ai-retry').disabled = false; }
+}
+$('ai-retry').addEventListener('click', retryConsolidation);
 async function runAIAnalysis() {
   const question = $('ai-question').value.trim();
   if (!question) {
@@ -124,6 +160,7 @@ async function runAIAnalysis() {
     return;
   }
   $('ai-run').disabled = true;
+  $('ai-retry').hidden = true;
   $('ai-results').textContent = 'Gli specialisti stanno analizzando le evidenze. L’operazione può richiedere alcuni minuti…';
   try {
     const report = await api('/api/workspace/analyze-ai', {
@@ -131,24 +168,7 @@ async function runAIAnalysis() {
       headers: {'Content-Type':'application/json'},
       body: JSON.stringify({question})
     });
-    const specialistHtml = report.specialist_reports.map(item =>
-      '<div class="ai-report"><strong>' + esc(item.agent_name) + '</strong>' +
-      '<p class="ai-meta">Evidenze: ' + item.evidence_files.map(esc).join(', ') + '</p>' +
-      '<div class="ai-content">' + esc(item.content) + '</div></div>'
-    ).join('');
-    const orchestratorHtml = report.orchestrator_report ?
-      '<div class="ai-report"><h3>Consolidamento Lead Orchestrator</h3><div class="ai-content">' +
-      esc(report.orchestrator_report.content) + '</div></div>' :
-      '<div class="notice">Il consolidamento dell’Orchestrator non è riuscito.</div>';
-    const errorsHtml = report.errors.length ?
-      '<div class="notice"><strong>Agenti con errori</strong><ul>' +
-      report.errors.map(e => '<li>' + esc(e.agent_id) + ': ' + esc(e.message) + '</li>').join('') +
-      '</ul></div>' : '';
-    $('ai-results').innerHTML = '<p class="ai-meta">Provider: ' + esc(report.provider) +
-      ' · Modello: ' + esc(report.model) + ' · Repository: ' + esc(report.workspace_root_name) +
-      ' · Modalità: sola lettura</p>' + orchestratorHtml + '<h3>Report specialistici</h3>' +
-      specialistHtml + errorsHtml + '<div class="notice">' +
-      report.limitations.map(esc).join('<br>') + '</div>';
+    renderAIReport(report);
   } catch (error) {
     $('ai-results').textContent = 'Analisi non completata: ' + error.message;
   } finally {
