@@ -21,7 +21,7 @@
 
 ## What does not exist yet
 
-This milestone contains optional model-backed analysis, but not autonomous execution agents. It still does **not** contain shell execution, file-editing tools, Git write access, OpenGOAL integration, or automatic pull-request creation. The workspace analyzer inventories file paths and metadata and maps evidence paths to specialist scopes; it does not interpret source code semantically and does not dispatch independent model sessions. Scope mapping is path-based and intentionally avoids broad substring matches such as the word `model`. Each specialist report includes an evidence status and a gap notice when no relevant files are found. The read endpoint returns bounded UTF-8 text only for explicitly allowed text extensions. A model provider and narrowly scoped tool adapters will be added only after the control plane and approval boundaries are tested.
+This milestone contains optional model-backed analysis, but not autonomous execution agents. It still does **not** contain shell execution, file-editing tools, Git write access, OpenGOAL integration, or automatic pull-request creation. The workspace analyzer inventories file paths and metadata and maps evidence paths to specialist scopes; the deterministic endpoint does not interpret source code semantically. The optional AI endpoint dispatches independent model sessions using bounded evidence. Scope mapping is path-based and intentionally avoids broad substring matches such as the word `model`. Each specialist report includes an evidence status and a gap notice when no relevant files are found. The read endpoint returns bounded UTF-8 text only for explicitly allowed text extensions.
 
 ## Requirements
 
