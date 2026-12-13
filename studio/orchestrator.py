@@ -75,15 +75,22 @@ def choose_agents(request: TaskRequest) -> list[str]:
     text = _request_text(request)
     scores = score_specialists(request)
     is_cross_functional = any(phrase in text for phrase in GLOBAL_KEYWORDS)
+    is_broad_scope = any(phrase in text for phrase in (
+        "complessiv", "architettur", "architecture", "architectural",
+        "roadmap", "strategia", "strategy", "overall", "end-to-end",
+        "intero progetto", "intera progetto", "whole project", "entire project",
+        "all agents", "tutti gli agenti",
+    ))
 
     if is_cross_functional:
         specialists = [
             agent_id for agent_id, score in scores.items()
             if score > 0
         ]
-        # Broad project-level requests still need a complete team when
-        # the wording does not mention any individual specialist domain.
-        if not specialists:
+        # Broad architecture/roadmap requests are inherently cross-domain:
+        # assign the full specialist team even if incidental wording happens
+        # to match only one specialist's keywords.
+        if is_broad_scope or not specialists:
             specialists = list(SPECIALIST_KEYWORDS)
         return ["orchestrator", *specialists]
 
