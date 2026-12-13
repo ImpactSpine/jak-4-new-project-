@@ -83,15 +83,23 @@ async function analyzeRepository() {
   $('analysis').textContent = 'Indicizzazione controllata del repository in corso…';
   try {
     const report = await api('/api/workspace/analysis');
+    const coverage = report.coverage || {};
     const agents = Object.entries(report.agents).map(([id, item]) =>
-      '<div class="analysis-agent"><strong>' + esc(id) + ' · ' + item.matched_file_count + ' file pertinenti</strong>' +
-      '<p class="muted">' + esc(item.scope) + '</p><ul>' +
+      '<div class="analysis-agent"><strong>' + esc(id) + ' · ' + item.matched_file_count + ' file pertinenti · ' +
+      esc(item.evidence_status || 'unknown') + '</strong>' +
+      '<p class="muted">' + esc(item.scope) + '</p>' +
+      (item.gap_notice ? '<div class="notice">' + esc(item.gap_notice) + '</div>' : '') +
+      (item.evidence.length ? '<ul>' +
       item.evidence.slice(0, 8).map(path => '<li><code>' + esc(path) + '</code></li>').join('') +
-      '</ul></div>'
+      '</ul>' : '<p class="muted">Nessuna evidenza assegnata.</p>') +
+      '</div>'
     ).join('');
     $('analysis').innerHTML = '<h3>Inventario repository: ' + esc(report.workspace_root_name) + '</h3>' +
       '<p>' + report.file_count + ' file indicizzati · Cartelle principali: ' +
-      report.top_level_paths.map(esc).join(', ') + '</p><h3>Ambiti degli agenti</h3>' + agents +
+      report.top_level_paths.map(esc).join(', ') + '</p>' +
+      '<p class="muted">Copertura specialisti: ' + esc(coverage.specialists_with_evidence ?? 'n/d') +
+      ' / ' + esc(coverage.specialist_count ?? 'n/d') + '</p>' +
+      '<h3>Ambiti degli agenti</h3>' + agents +
       '<div class="notice">' + report.limitations.map(esc).join('<br>') + '</div>';
   } catch (error) {
     $('analysis').textContent = 'Errore durante l’analisi: ' + error.message;
