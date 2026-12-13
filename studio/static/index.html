@@ -47,7 +47,7 @@
       <button id="analyze" type="button">Analizza repository in sola lettura</button>
       <div id="analysis"></div>
       <h2 style="margin-top:24px">Analisi AI multi-agente</h2>
-      <p class="muted">Cinque specialisti analizzano separatamente le evidenze assegnate; l'Orchestrator consolida i risultati. I contenuti testuali selezionati vengono inviati a OpenAI.</p>
+      <p class="muted">Cinque specialisti analizzano separatamente le evidenze assegnate; l'Orchestrator consolida i risultati. In modalità locale, i contenuti restano sul PC e vengono inviati solo al server LM Studio locale. La modalità OpenAI cloud richiede una scelta esplicita.</p>
       <label for="ai-question">Obiettivo dell'analisi</label>
       <textarea id="ai-question" maxlength="2000" placeholder="Es. Valuta lo stato attuale del progetto, le lacune tecniche e le priorità prima di iniziare lo sviluppo."></textarea>
       <button id="ai-run" type="button">Avvia analisi AI in sola lettura</button>
@@ -200,7 +200,7 @@ $('ai-run').addEventListener('click', runAIAnalysis);
 async function refresh() {
   const [agents, tasks, health] = await Promise.all([api('/api/agents'), api('/api/tasks'), api('/api/health')]);
   $('health').textContent = 'Sistema online · ' + health.mode +
-    (health.ai && health.ai.configured ? ' · OpenAI configurato' : ' · OpenAI non configurato');
+    (health.ai && health.ai.configured ? ' · ' + esc(health.ai.provider) + (health.ai.configured ? ' pronto' : ' non configurato') + (health.ai.cloud_api_used ? ' · API cloud a pagamento' : ' · nessuna API cloud'));
   $('agents').innerHTML = agents.map(a => '<div class="agent"><strong>' + esc(a.name) + '</strong><div>' + esc(a.specialty) + '</div><small class="muted">' + esc(a.mode) + '</small></div>').join('');
   $('agent').innerHTML = '<option value="">Assegnazione automatica</option>' + agents.map(a => '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>').join('');
   $('tasks').innerHTML = tasks.length ? tasks.slice(0, 8).map(t => '<div class="task"><strong>' + esc(t.title) + '</strong><span class="muted">' + esc((t.assigned_agents || [t.assigned_agent]).join(', ')) + ' · ' + esc(t.status) + '</span></div>').join('') : 'Nessuna attività ancora.';
