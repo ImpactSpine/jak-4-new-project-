@@ -13,18 +13,29 @@ WORKSPACE_ROOT = Path(os.getenv("JAK4_WORKSPACE_ROOT", str(DEFAULT_WORKSPACE_ROO
 IGNORED_DIRS = {
     ".git", ".venv", "venv", "__pycache__", ".pytest_cache",
     ".mypy_cache", ".ruff_cache", ".studio-data", "node_modules",
-    "dist", "build", ".next", ".tox",
+    "dist", "build", ".next", ".tox", ".idea", ".vscode",
 }
 SENSITIVE_NAMES = {".env", ".env.local", ".env.production", "id_rsa", "id_ed25519"}
 SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
 TEXT_SUFFIXES = {
     ".py", ".md", ".txt", ".toml", ".ini", ".cfg", ".yml", ".yaml",
     ".json", ".jsonl", ".html", ".css", ".js", ".ts", ".tsx", ".jsx",
-    ".xml", ".cmake", ".ps1", ".bat", ".sh", ".c", ".h", ".cpp", ".hpp",
-    ".goal", ".gc", ".gitignore", ".example",
+    ".xml", ".cmake", ".ps1", ".bat", ".sh", ".c", ".cc", ".cxx",
+    ".h", ".hh", ".hpp", ".cpp", ".goal", ".gc", ".inc", ".s", ".asm",
+    ".gitignore", ".example",
+}
+TEXT_FILENAMES = {
+    ".gitignore", "Dockerfile", "Containerfile", "Makefile",
+    "CMakeLists.txt", "CMakePresets.json", "Justfile", " meson.build",
+}
+BINARY_ASSET_SUFFIXES = {
+    ".glb", ".gltf", ".fbx", ".obj", ".mtl", ".blend", ".png", ".jpg",
+    ".jpeg", ".tga", ".dds", ".ktx", ".ktx2", ".wav", ".ogg", ".mp3",
+    ".mp4", ".webm", ".bin", ".pak", ".iso",
 }
 MAX_FILE_BYTES = 256 * 1024
 MAX_INDEX_FILES = 5000
+MAX_EVIDENCE_PATHS_PER_AGENT = 80
 
 
 class WorkspaceError(ValueError):
@@ -38,10 +49,6 @@ def _is_sensitive(path: Path) -> bool:
         or (name.startswith(".env") and name != ".env.example")
         or path.suffix.lower() in SENSITIVE_SUFFIXES
     )
-
-
-def _is_ignored(path: Path) -> bool:
-    return any(part in IGNORED_DIRS for part in path.parts)
 
 
 def _safe_path(relative_path: str = "") -> Path:
@@ -66,6 +73,19 @@ def _safe_path(relative_path: str = "") -> Path:
     if not candidate.exists():
         raise WorkspaceError("Percorso non trovato nella workspace.")
     return candidate
+
+
+def _is_ignored(path: Path) -> bool:
+    return any(part in IGNORED_DIRS for part in path.parts)
+
+
+def _file_kind(path: Path) -> str:
+    suffix = path.suffix.lower()
+    if suffix in BINARY_ASSET_SUFFIXES:
+        return "binary_asset_or_data"
+    if suffix in TEXT_SUFFIXES or path.name in TEXT_FILENAMES:
+        return "text_candidate"
+    return "other_file"
 
 
 def list_workspace(relative_path: str = "") -> dict[str, Any]:
@@ -95,7 +115,7 @@ def list_workspace(relative_path: str = "") -> dict[str, Any]:
             rel = resolved.relative_to(WORKSPACE_ROOT).as_posix()
             entries.append({
                 "path": rel,
-                "kind": "file",
+                "kind": _file_kind(resolved),
                 "size": stat.st_size,
                 "extension": resolved.suffix.lower() or "[no extension]",
             })
@@ -121,7 +141,7 @@ def read_workspace_file(relative_path: str) -> dict[str, Any]:
         raise WorkspaceError("Il percorso richiesto non è un file.")
     if _is_ignored(path) or _is_sensitive(path):
         raise WorkspaceError("Questo file è escluso dalla lettura.")
-    if path.suffix.lower() not in TEXT_SUFFIXES and path.name not in {".gitignore", "Dockerfile"}:
+    if path.suffix.lower() not in TEXT_SUFFIXES and path.name not in TEXT_FILENAMES:
         raise WorkspaceError("Formato non testuale o non autorizzato.")
     size = path.stat().st_size
     if size > MAX_FILE_BYTES:
@@ -133,59 +153,76 @@ def read_workspace_file(relative_path: str) -> dict[str, Any]:
     return {"path": path.relative_to(WORKSPACE_ROOT).as_posix(), "size": size, "content": content}
 
 
-# Scope rules intentionally use explicit documentation areas and source-code
-# suffixes. Generic words such as "model" are not sufficient: they caused
-# unrelated files like studio/models.py to be assigned to Environment.
+# Explicit scopes combine directory conventions, filenames and source extensions.
+# Binary assets are inventoried by metadata only; their contents are never sent to the model.
 AGENT_SCOPES = {
     "orchestrator": (
-        "Panoramica repository, struttura e dipendenze tra aree.",
+        "Panoramica repository, struttura, dipendenze e stato delle aree.",
         lambda p: True,
     ),
     "opengoal": (
-        "Sorgenti e configurazione del motore/toolchain.",
+        "Sorgenti e configurazione OpenGOAL, GOAL, motore, compiler, runtime e build.",
         lambda p: (
-            p.startswith(("docs/opengoal/", "opengoal/", "goal_src/"))
-            or any(k in p for k in ("opengoal", "goal_src", "cmake", "compiler", "engine", "runtime"))
-            or p.endswith((".goal", ".gc", ".cpp", ".hpp", ".h"))
+            p.startswith(("docs/opengoal/", "opengoal/", "goal_src/", "game_src/"))
+            or any(k in p.lower() for k in (
+                "opengoal", "goal_src", "cmake", "compiler", "engine", "runtime",
+                "decompiler", "build_level",
+            ))
+            or p.lower().endswith((
+                ".goal", ".gc", ".cpp", ".cc", ".cxx", ".hpp", ".hh", ".h",
+                ".cmake", ".s", ".asm",
+            ))
         ),
     ),
     "environment": (
-        "Pipeline e specifiche degli asset e degli ambienti.",
+        "Pipeline, specifiche e asset degli ambienti 3D, geometrie e collisioni.",
         lambda p: (
-            p.startswith(("docs/environment/", "assets/", "custom_assets/", "environments/"))
-            or any(k in p for k in (
-                "asset_pipeline", "environment", "level_design", "geometry",
-                "collision", "gltf", "texture", "mesh",
+            p.startswith((
+                "docs/environment/", "assets/", "custom_assets/", "environments/",
+                "levels/", "models/", "textures/", "materials/",
             ))
-            or p.endswith((".glb", ".gltf"))
+            or any(k in p.lower() for k in (
+                "asset_pipeline", "environment", "level_design", "geometry",
+                "collision", "gltf", "texture", "mesh", "terrain", "material",
+            ))
+            or Path(p).suffix.lower() in BINARY_ASSET_SUFFIXES
         ),
     ),
     "gameplay": (
-        "Specifiche e sorgenti dei sistemi di gioco.",
+        "Specifiche e sorgenti dei sistemi di gioco, giocatore, missioni e combattimento.",
         lambda p: (
-            p.startswith(("docs/gameplay/", "gameplay/", "goal_src/jak3/game/"))
-            or any(k in p for k in (
+            p.startswith((
+                "docs/gameplay/", "gameplay/", "goal_src/jak3/game/",
+                "src/gameplay/", "src/game/",
+            ))
+            or any(k in p.lower() for k in (
                 "gameplay", "player", "combat", "weapon", "vehicle",
-                "mission", "boss", "input", "movement",
+                "mission", "boss", "input", "movement", "enemy",
             ))
         ),
     ),
     "qa": (
-        "Test, workflow CI e documentazione di verifica.",
+        "Test, workflow CI, validazione e documentazione QA.",
         lambda p: (
             p.startswith(("docs/qa/", "tests/", ".github/workflows/"))
-            or any(k in p for k in ("test", "validation", "verification", "qa"))
-            or p.endswith(("pytest.ini", "tox.ini"))
+            or any(k in p.lower() for k in ("test", "validation", "verification", "qa"))
+            or p.lower().endswith(("pytest.ini", "tox.ini"))
         ),
     ),
     "git_build": (
-        "Configurazione Git, dipendenze e pipeline di build.",
+        "Configurazione Git, dipendenze, CI, packaging e pipeline di build.",
         lambda p: (
             p.startswith(("docs/git-build/", ".github/"))
-            or p in {
+            or p.lower() in {
                 "requirements.txt", "requirements-dev.txt", "pyproject.toml",
-                "cmakelists.txt", ".gitignore", "makefile",
+                "cmakelists.txt", "cmakepresets.json", ".gitignore", "makefile",
+                "justfile", "meson.build", "poetry.lock", "uv.lock",
+                "pdm.lock", "pipfile", "pipfile.lock",
             }
+            or any(k in p.lower() for k in (
+                "build.", "cmake", "ninja", "workflow", "dockerfile",
+                "pyproject", "requirements", "lockfile",
+            ))
         ),
     ),
 }
@@ -195,15 +232,17 @@ def analyze_workspace() -> dict[str, Any]:
     inventory = list_workspace()
     entries = inventory["entries"]
     extensions = Counter(item["extension"] for item in entries)
+    kinds = Counter(item["kind"] for item in entries)
     top_level = sorted({item["path"].split("/", 1)[0] for item in entries})
     agents = {}
     for agent_id, (scope, predicate) in AGENT_SCOPES.items():
-        matched = [item["path"] for item in entries if predicate(item["path"])]
+        matched = [item for item in entries if predicate(item["path"])]
         agents[agent_id] = {
             "scope": scope,
             "matched_file_count": len(matched),
-            "evidence": matched[:40],
-            "evidence_truncated": len(matched) > 40,
+            "evidence": [item["path"] for item in matched[:MAX_EVIDENCE_PATHS_PER_AGENT]],
+            "evidence_inventory": matched[:MAX_EVIDENCE_PATHS_PER_AGENT],
+            "evidence_truncated": len(matched) > MAX_EVIDENCE_PATHS_PER_AGENT,
             "evidence_status": "available" if matched else "missing",
             "gap_notice": None if matched else (
                 "Nessuna evidenza pertinente trovata nei percorsi indicizzati. "
@@ -220,6 +259,7 @@ def analyze_workspace() -> dict[str, Any]:
         "truncated": inventory["truncated"],
         "top_level_paths": top_level,
         "extensions": dict(sorted(extensions.items())),
+        "file_kinds": dict(sorted(kinds.items())),
         "agents": agents,
         "coverage": {
             "specialist_count": len(AGENT_SCOPES) - 1,
@@ -228,9 +268,10 @@ def analyze_workspace() -> dict[str, Any]:
         },
         "limitations": [
             "Analisi strutturale deterministica: non sono state avviate sessioni LLM indipendenti.",
-            "L'assegnazione si basa su percorsi e nomi; non equivale a una revisione semantica dei contenuti.",
+            "L'assegnazione si basa su percorsi, nomi, estensioni e metadati; non equivale a una revisione semantica.",
+            "I file binari e gli asset sono inventariati solo tramite percorso, estensione e dimensione; i contenuti non vengono letti né inviati al modello.",
+            "I contenuti testuali sono letti solo tramite endpoint read-only e rispettano allowlist e limiti dimensionali.",
             "Le lacune sono esplicitate: nessuna informazione tecnica viene inventata per riempirle.",
-            "I file sono indicizzati per percorso e metadati; il contenuto viene letto solo tramite endpoint read-only dedicato.",
             "Nessun file è stato modificato e nessun comando o processo di build è stato eseguito.",
         ],
     }
