@@ -8,9 +8,9 @@
 - [x] Create a dedicated foundation branch.
 - [x] Define agent operating rules.
 - [x] Document the target AI Studio architecture.
-- [ ] Establish local clone and branch workflow.
-- [ ] Add baseline CI checks.
-- [ ] Define asset and generated-file policies.
+- [x] Establish local clone and branch workflow.
+- [x] Add baseline CI checks.
+- [ ] Define and document asset-source, generated-file, and licensing policies.
 
 ## Milestone 1 — OpenGOAL technical audit
 - [ ] Identify the exact OpenGOAL distribution and version.
@@ -23,11 +23,20 @@
 **Exit criteria:** a reviewed technical report with evidence, commands, results, and a safe repeatable validation procedure.
 
 ## Milestone 2 — AI Studio minimum viable system
-- [ ] Implement a task orchestrator with explicit task ownership.
-- [ ] Add specialized agent instructions and scoped tool permissions.
-- [ ] Add branch/worktree isolation.
-- [ ] Add automated review and validation gates.
-- [ ] Add logs, task reports, and recovery procedures.
+### Implemented foundation
+- [x] Add a local FastAPI application and browser dashboard.
+- [x] Register specialist profiles for OpenGOAL, Environment/3D, Gameplay, QA, and Git/Build.
+- [x] Add deterministic task routing, structured plans, acceptance criteria, and safety notes.
+- [x] Persist task plans locally and expose health, agent, and task APIs.
+- [x] Add initial unit tests and continuous integration.
+
+### Remaining before autonomous execution
+- [ ] Add an LLM provider abstraction and explicit model configuration.
+- [ ] Add scoped file tools and isolated workspaces/worktrees.
+- [ ] Add human approval gates for command execution and writes.
+- [ ] Add agent-to-agent handoffs, independent review, and validation gates.
+- [ ] Add auditable logs, task reports, cancellation, and recovery.
+- [ ] Validate a bounded end-to-end task without touching protected branches.
 
 **Exit criteria:** agents can complete a bounded documentation or code task, validate it, and submit a reviewable change without directly modifying the protected main branch.
 
