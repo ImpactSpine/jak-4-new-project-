@@ -130,7 +130,7 @@ def _evidence_priority(agent_id: str, path: str) -> tuple[int, str]:
     return score, lower
 
 
-def _select_evidence(agent_id: str, analysis: dict[str, Any]) -> list[dict[str, str]]:
+def _select_evidence(agent_id: str, analysis: dict[str, Any], max_chars: int = MAX_CHARS_PER_AGENT) -> list[dict[str, str]]:
     inventory = analysis["agents"]["orchestrator"]["evidence_inventory"]
     candidates = (
         inventory if agent_id == "orchestrator"
@@ -140,7 +140,7 @@ def _select_evidence(agent_id: str, analysis: dict[str, Any]) -> list[dict[str, 
     selected: list[dict[str, str]] = []
     used_chars = 0
     for item in ranked:
-        if len(selected) >= MAX_FILES_PER_AGENT or used_chars >= MAX_CHARS_PER_AGENT:
+        if len(selected) >= MAX_FILES_PER_AGENT or used_chars >= max_chars:
             break
         if item.get("kind") != "text_candidate":
             continue
@@ -148,7 +148,7 @@ def _select_evidence(agent_id: str, analysis: dict[str, Any]) -> list[dict[str, 
             file_data = read_workspace_file(item["path"])
         except WorkspaceError:
             continue
-        remaining = MAX_CHARS_PER_AGENT - used_chars
+        remaining = max_chars - used_chars
         text = file_data["content"][:min(MAX_CHARS_PER_FILE, remaining)]
         if text:
             selected.append({"path": item["path"], "content": text})
@@ -330,11 +330,11 @@ def analyze_with_ai(question: str) -> dict[str, Any]:
     client = _client(provider)
     results: dict[str, dict[str, Any]] = {}
     errors: list[dict[str, str]] = []
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=1 if provider == "local" else 3) as pool:
         futures = {
             pool.submit(
                 _run_agent, client, agent_id, question,
-                _select_evidence(agent_id, analysis), analysis, provider, model,
+                _select_evidence(agent_id, analysis, 24_000 if provider == "local" else MAX_CHARS_PER_AGENT), analysis, provider, model,
             ): agent_id
             for agent_id in AGENT_ORDER
         }
@@ -369,7 +369,7 @@ def analyze_with_ai(question: str) -> dict[str, Any]:
             "Nessun tool, shell, scrittura file, Git o build è disponibile ai modelli.",
             "Sono inclusi solo file testuali consentiti e limitati.",
         ],
-        "orchestrator_evidence": _select_evidence("orchestrator", analysis),
+        "orchestrator_evidence": _select_evidence("orchestrator", analysis, 24_000 if provider == "local" else MAX_CHARS_PER_AGENT),
     }
     analysis_id = _cache_record(record)
     record["analysis_id"] = analysis_id
