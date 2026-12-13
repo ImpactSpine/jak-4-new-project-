@@ -1,0 +1,75 @@
+import json
+import os
+from pathlib import Path
+from threading import Lock
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from studio.agents import AGENTS, public_agent
+from studio.models import TaskRecord, TaskRequest
+from studio.orchestrator import create_plan
+
+
+APP_ROOT = Path(__file__).resolve().parent
+STATIC_DIR = APP_ROOT / "static"
+DATA_DIR = Path(os.getenv("STUDIO_DATA_DIR", ".studio-data")).resolve()
+TASKS_FILE = DATA_DIR / "tasks.jsonl"
+_LOCK = Lock()
+
+app = FastAPI(
+    title="Jak 4 AI Studio",
+    version="0.1.0",
+    description="Local, human-supervised development control plane. Initial mode is planning-only.",
+)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+def read_tasks() -> list[TaskRecord]:
+    if not TASKS_FILE.exists():
+        return []
+    records: list[TaskRecord] = []
+    with TASKS_FILE.open("r", encoding="utf-8") as stream:
+        for line in stream:
+            if line.strip():
+                records.append(TaskRecord.model_validate_json(line))
+    return records
+
+
+def persist_task(task: TaskRecord) -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with TASKS_FILE.open("a", encoding="utf-8") as stream:
+        stream.write(task.model_dump_json() + "\n")
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "mode": "planning-only", "execution_enabled": False}
+
+
+@app.get("/api/agents")
+def list_agents():
+    return [public_agent(agent) for agent in AGENTS.values()]
+
+
+@app.get("/api/tasks")
+def list_tasks():
+    with _LOCK:
+        return [task.model_dump(mode="json") for task in reversed(read_tasks())]
+
+
+@app.post("/api/tasks", response_model=TaskRecord, status_code=201)
+def submit_task(request: TaskRequest):
+    try:
+        task = create_plan(request)
+        with _LOCK:
+            persist_task(task)
+        return task
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Unable to create task plan: {exc}") from exc
