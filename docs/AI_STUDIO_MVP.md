@@ -7,15 +7,15 @@
 
 - A local FastAPI application.
 - A browser dashboard for submitting and reviewing tasks.
-- Five specialist profiles: OpenGOAL, Environment/3D, Gameplay, QA, and Git/Build.
-- Deterministic task routing and a structured task plan.
+- Six profiles: Lead Orchestrator plus OpenGOAL, Environment/3D, Gameplay, QA, and Git/Build specialists.
+- Intent-aware deterministic routing, cross-functional specialist selection, explicit workstreams, and a structured coordinated plan.
 - Local JSONL persistence under `.studio-data/` by default.
 - Basic API health, agent and task endpoints.
 - Unit tests for routing and safety-mode behavior.
 
 ## What does not exist yet
 
-This MVP does **not** contain autonomous LLM agents, shell execution, file-editing tools, Git write access, OpenGOAL integration, or automatic pull-request creation. The specialist profiles currently classify and plan work; they do not claim to implement it. A model provider and narrowly scoped tool adapters will be added only after the control plane and approval boundaries are tested.
+This MVP still does **not** contain autonomous LLM agents, shell execution, file-editing tools, Git write access, OpenGOAL integration, or automatic pull-request creation. Multi-agent assignment currently produces a deterministic plan only; it does not dispatch work to independent model sessions. The specialist profiles currently classify and plan work; they do not claim to implement it. A model provider and narrowly scoped tool adapters will be added only after the control plane and approval boundaries are tested.
 
 ## Requirements
 
