@@ -11,6 +11,12 @@ class Agent:
 
 
 AGENTS: dict[str, Agent] = {
+    "orchestrator": Agent(
+        id="orchestrator",
+        name="Lead Orchestrator",
+        specialty="Project-wide analysis, task decomposition and agent coordination",
+        capabilities=("cross-functional task analysis", "dependency planning", "specialist coordination"),
+    ),
     "opengoal": Agent(
         id="opengoal",
         name="OpenGOAL Engineer",
