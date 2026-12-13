@@ -12,6 +12,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 from studio.ai_analysis import AIConfigurationError, AIProviderError, ai_status, analyze_with_ai, consolidate_cached_analysis
 from studio.agents import AGENTS, public_agent
+from studio.audit_quality import validate_analysis_result
 from studio.models import AIAnalysisRequest, TaskRecord, TaskRequest
 from studio.orchestrator import create_plan
 from studio.workspace import WorkspaceError, analyze_workspace, list_workspace, read_workspace_file
@@ -101,7 +102,7 @@ def workspace_analysis():
 @app.post("/api/workspace/analyze-ai")
 def workspace_analyze_ai(request: AIAnalysisRequest):
     try:
-        return analyze_with_ai(request.question)
+        return validate_analysis_result(analyze_with_ai(request.question))
     except AIConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
@@ -113,7 +114,7 @@ def workspace_analyze_ai(request: AIAnalysisRequest):
 @app.post("/api/workspace/analyze-ai/{analysis_id}/consolidate")
 def workspace_retry_consolidation(analysis_id: str):
     try:
-        return consolidate_cached_analysis(analysis_id)
+        return validate_analysis_result(consolidate_cached_analysis(analysis_id))
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AIConfigurationError as exc:
