@@ -3,12 +3,16 @@ import os
 from pathlib import Path
 from threading import Lock
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+from studio.ai_analysis import AIConfigurationError, AIProviderError, ai_status, analyze_with_ai
 from studio.agents import AGENTS, public_agent
-from studio.models import TaskRecord, TaskRequest
+from studio.models import AIAnalysisRequest, TaskRecord, TaskRequest
 from studio.orchestrator import create_plan
 from studio.workspace import WorkspaceError, analyze_workspace, list_workspace, read_workspace_file
 
@@ -51,7 +55,12 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "mode": "planning-only", "execution_enabled": False}
+    return {
+        "status": "ok",
+        "mode": "read-only-ai" if ai_status()["configured"] else "planning-only",
+        "ai": ai_status(),
+        "execution_enabled": False,
+    }
 
 
 @app.get("/api/agents")
@@ -87,6 +96,18 @@ def workspace_analysis():
         return analyze_workspace()
     except WorkspaceError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/workspace/analyze-ai")
+def workspace_analyze_ai(request: AIAnalysisRequest):
+    try:
+        return analyze_with_ai(request.question)
+    except AIConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except AIProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.post("/api/tasks", response_model=TaskRecord, status_code=201)
