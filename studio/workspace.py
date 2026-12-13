@@ -133,13 +133,61 @@ def read_workspace_file(relative_path: str) -> dict[str, Any]:
     return {"path": path.relative_to(WORKSPACE_ROOT).as_posix(), "size": size, "content": content}
 
 
+# Scope rules intentionally use explicit documentation areas and source-code
+# suffixes. Generic words such as "model" are not sufficient: they caused
+# unrelated files like studio/models.py to be assigned to Environment.
 AGENT_SCOPES = {
-    "orchestrator": ("Panoramica repository, struttura e dipendenze tra aree.", lambda p: True),
-    "opengoal": ("Sorgenti e configurazione del motore/toolchain.", lambda p: any(k in p.lower() for k in ("opengoal", "goal_src", "cmake", "compiler", "engine", "runtime")) or p.lower().endswith((".goal", ".gc", ".cpp", ".hpp", ".h"))),
-    "environment": ("Pipeline e specifiche degli asset e degli ambienti.", lambda p: any(k in p.lower() for k in ("asset", "environment", "level", "model", "geometry", "collision", "gltf", "texture")) or p.lower().endswith((".glb", ".gltf"))),
-    "gameplay": ("Specifiche e sorgenti dei sistemi di gioco.", lambda p: any(k in p.lower() for k in ("gameplay", "player", "combat", "weapon", "vehicle", "mission", "boss", "input"))),
-    "qa": ("Test, workflow CI e documentazione di verifica.", lambda p: "test" in p.lower() or ".github/workflows/" in p.lower() or p.lower().endswith(("pytest.ini", "tox.ini"))),
-    "git_build": ("Configurazione Git, dipendenze e pipeline di build.", lambda p: p.lower().startswith(".github/") or p.lower() in {"requirements.txt", "requirements-dev.txt", "pyproject.toml", "cmakelists.txt", ".gitignore"}),
+    "orchestrator": (
+        "Panoramica repository, struttura e dipendenze tra aree.",
+        lambda p: True,
+    ),
+    "opengoal": (
+        "Sorgenti e configurazione del motore/toolchain.",
+        lambda p: (
+            p.startswith(("docs/opengoal/", "opengoal/", "goal_src/"))
+            or any(k in p for k in ("opengoal", "goal_src", "cmake", "compiler", "engine", "runtime"))
+            or p.endswith((".goal", ".gc", ".cpp", ".hpp", ".h"))
+        ),
+    ),
+    "environment": (
+        "Pipeline e specifiche degli asset e degli ambienti.",
+        lambda p: (
+            p.startswith(("docs/environment/", "assets/", "custom_assets/", "environments/"))
+            or any(k in p for k in (
+                "asset_pipeline", "environment", "level_design", "geometry",
+                "collision", "gltf", "texture", "mesh",
+            ))
+            or p.endswith((".glb", ".gltf"))
+        ),
+    ),
+    "gameplay": (
+        "Specifiche e sorgenti dei sistemi di gioco.",
+        lambda p: (
+            p.startswith(("docs/gameplay/", "gameplay/", "goal_src/jak3/game/"))
+            or any(k in p for k in (
+                "gameplay", "player", "combat", "weapon", "vehicle",
+                "mission", "boss", "input", "movement",
+            ))
+        ),
+    ),
+    "qa": (
+        "Test, workflow CI e documentazione di verifica.",
+        lambda p: (
+            p.startswith(("docs/qa/", "tests/", ".github/workflows/"))
+            or any(k in p for k in ("test", "validation", "verification", "qa"))
+            or p.endswith(("pytest.ini", "tox.ini"))
+        ),
+    ),
+    "git_build": (
+        "Configurazione Git, dipendenze e pipeline di build.",
+        lambda p: (
+            p.startswith(("docs/git-build/", ".github/"))
+            or p in {
+                "requirements.txt", "requirements-dev.txt", "pyproject.toml",
+                "cmakelists.txt", ".gitignore", "makefile",
+            }
+        ),
+    ),
 }
 
 
@@ -156,7 +204,16 @@ def analyze_workspace() -> dict[str, Any]:
             "matched_file_count": len(matched),
             "evidence": matched[:40],
             "evidence_truncated": len(matched) > 40,
+            "evidence_status": "available" if matched else "missing",
+            "gap_notice": None if matched else (
+                "Nessuna evidenza pertinente trovata nei percorsi indicizzati. "
+                "Non formulare conclusioni tecniche; richiedere documentazione o sorgenti."
+            ),
         }
+    missing_agents = [
+        agent_id for agent_id, data in agents.items()
+        if agent_id != "orchestrator" and data["evidence_status"] == "missing"
+    ]
     return {
         "workspace_root_name": inventory["workspace_root_name"],
         "file_count": inventory["file_count"],
@@ -164,8 +221,15 @@ def analyze_workspace() -> dict[str, Any]:
         "top_level_paths": top_level,
         "extensions": dict(sorted(extensions.items())),
         "agents": agents,
+        "coverage": {
+            "specialist_count": len(AGENT_SCOPES) - 1,
+            "specialists_with_evidence": len(AGENT_SCOPES) - 1 - len(missing_agents),
+            "specialists_missing_evidence": missing_agents,
+        },
         "limitations": [
             "Analisi strutturale deterministica: non sono state avviate sessioni LLM indipendenti.",
+            "L'assegnazione si basa su percorsi e nomi; non equivale a una revisione semantica dei contenuti.",
+            "Le lacune sono esplicitate: nessuna informazione tecnica viene inventata per riempirle.",
             "I file sono indicizzati per percorso e metadati; il contenuto viene letto solo tramite endpoint read-only dedicato.",
             "Nessun file è stato modificato e nessun comando o processo di build è stato eseguito.",
         ],
