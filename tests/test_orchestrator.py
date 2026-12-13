@@ -33,6 +33,25 @@ def test_project_wide_task_uses_orchestrator_and_specialists():
     assert "git_build" in selected
 
 
+def test_comprehensive_jak4_architecture_request_assigns_full_team():
+    request = TaskRequest(
+        title="Analisi architetturale complessiva di Jak 4",
+        description=(
+            "Definisci una roadmap coordinata per l'intero progetto Jak 4. "
+            "Analizza le responsabilità dei diversi ambiti di lavoro, le "
+            "dipendenze tra gli specialisti e il modo in cui devono collaborare. "
+            "Individua le priorità e proponi una strategia tecnica complessiva. "
+            "Non modificare file e non eseguire comandi."
+        ),
+    )
+    selected = choose_agents(request)
+    assert selected == ["orchestrator", "opengoal", "environment", "gameplay", "qa", "git_build"]
+    task = create_plan(request)
+    assert {stream.agent_id for stream in task.workstreams} == {
+        "opengoal", "environment", "gameplay", "qa", "git_build"
+    }
+
+
 def test_cross_functional_plan_has_workstreams_and_reason():
     request = TaskRequest(
         title="AI Studio architecture roadmap",
