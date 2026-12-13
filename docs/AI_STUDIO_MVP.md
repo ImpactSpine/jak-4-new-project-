@@ -1,7 +1,17 @@
 # AI Studio MVP — local planning control plane
 
-**Version:** 0.1.0  
-**Execution mode:** planning-only
+**Version:** 0.2.0  
+**Execution mode:** planning-only  
+**Default inference:** local-first
+
+## Provider modes
+
+- `AI_PROVIDER=local` is the default. It connects to an OpenAI-compatible local server, configured by `LOCAL_AI_BASE_URL` (default LM Studio at `http://127.0.0.1:1234/v1`) and `LOCAL_AI_MODEL`.
+- Local mode uses the Chat Completions-compatible endpoint and does not call OpenAI cloud APIs. The `OPENAI_API_KEY` is not read or used in local mode.
+- `AI_PROVIDER=openai` explicitly opts into cloud inference. This requires `OPENAI_API_KEY` and `OPENAI_MODEL`; requests use the OpenAI Responses API and incur separate API usage charges.
+- There is no automatic fallback between providers. If the selected local server is unavailable or the model is not configured, the analysis fails rather than silently switching to cloud.
+- The health endpoint reports the selected provider, model, configuration status, and whether cloud API usage is enabled. Configuration status does not guarantee that the local server is reachable.
+- Local inference avoids per-token API charges but uses local RAM/CPU/GPU, disk space and electricity. Model download and runtime performance depend on the selected model and hardware.
 
 ## What exists in this milestone
 
@@ -13,26 +23,25 @@
 - Basic API health, agent and task endpoints.
 - Read-only workspace inventory, bounded UTF-8 file reads, and deterministic per-agent evidence mapping based on explicit documentation areas and source paths.
 - Specialist coverage reporting with explicit missing-evidence notices; no gap is filled with invented technical assumptions.
-- Initial project baseline and dedicated scope documents for OpenGOAL, Environment/3D, Gameplay, QA, and Git/Build.
-- Optional OpenAI Responses API integration for five independent, read-only specialist analyses followed by Lead Orchestrator consolidation.
+- Optional local model inference by default, with explicit OpenAI cloud opt-in.
+- Five independent specialist analyses followed by Lead Orchestrator consolidation.
 - Bounded in-memory cache for the latest ten analyses, enabling Orchestrator-only retry without rerunning specialists.
 - Deterministic fallback assembly when Orchestrator consolidation fails; specialist reports remain available.
-- Local-only API key loading from an ignored `.env` file, bounded evidence selection, bounded output, request timeout, and provider error handling.
+- Bounded evidence selection, bounded output, request timeout, and provider error handling.
 - Workspace path confinement, symlink rejection, sensitive-file exclusions, ignored-directory exclusions, and file-size limits.
-- Unit tests for routing, workspace security, and safety-mode behavior.
+- Unit tests for routing, workspace security, provider isolation and safety-mode behavior.
 
 ## What does not exist yet
 
-This milestone contains optional model-backed analysis, but not autonomous execution agents. It still does **not** contain shell execution, file-editing tools, Git write access, OpenGOAL integration, or automatic pull-request creation. The workspace analyzer inventories file paths and metadata and maps evidence paths to specialist scopes; the deterministic endpoint does not interpret source code semantically. The optional AI endpoint dispatches independent model sessions using ranked, bounded text evidence plus a metadata-only inventory. Scope mapping is path-based and intentionally avoids broad substring matches such as the word `model`. Each specialist report distinguishes candidate files discovered from text files actually read and includes explicit truncation state. Binary assets are not opened or sent to the model. The read endpoint returns bounded UTF-8 text only for explicitly allowed text extensions and safe repository dotfiles.
+This milestone contains model-backed analysis, but not autonomous execution agents. It still does **not** contain shell execution, file-editing tools, Git write access, OpenGOAL integration, or automatic pull-request creation. The workspace analyzer inventories file paths and metadata and maps evidence paths to specialist scopes; the deterministic endpoint does not interpret source code semantically. The AI endpoint reads only selected allowlisted text files. Binary assets are not opened or sent to the model.
 
 ## Requirements
 
 - Python 3.10 or newer.
 - Dependencies in `requirements.txt`.
+- LM Studio installed separately for local inference.
 
 ## Run locally (PowerShell)
-
-From the repository root:
 
 ```powershell
 py -m venv .venv
@@ -43,62 +52,56 @@ $env:STUDIO_DATA_DIR = ".studio-data"
 python -m uvicorn studio.main:app --host 127.0.0.1 --port 8765
 ```
 
-Open `http://127.0.0.1:8765`. The API schema is available at `http://127.0.0.1:8765/docs`.
+Open `http://127.0.0.1:8765`.
 
-If PowerShell blocks activation, run the server with the virtual environment interpreter directly:
+If PowerShell blocks activation:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m uvicorn studio.main:app --host 127.0.0.1 --port 8765
 ```
 
+## Configure local inference (recommended)
+
+1. Install and open LM Studio.
+2. Download a small quantized instruct model suitable for the PC's available memory.
+3. Load the model in LM Studio.
+4. Open the Developer / Local Server section and start the server on port `1234`.
+5. Copy the exact model identifier shown by LM Studio into `LOCAL_AI_MODEL` in the local `.env` file.
+6. Keep `AI_PROVIDER=local` and `LOCAL_AI_BASE_URL=http://127.0.0.1:1234/v1`.
+7. Restart AI Studio and confirm that the health status reports provider `local`.
+
+Do not assume the default model identifier; use the exact value exposed by the local server. A configured status only validates settings, not server connectivity. Test with a small prompt before sending a long repository audit.
+
+## Explicit cloud opt-in
+
+To use OpenAI cloud inference, set `AI_PROVIDER=openai`, configure `OPENAI_API_KEY` and `OPENAI_MODEL`, then restart the server. Cloud mode is never selected automatically. The ChatGPT subscription does not include API usage; API billing is separate.
+
 ## API
 
 - `GET /api/health`
 - `GET /api/agents`
 - `GET /api/tasks`
-- `POST /api/tasks` with JSON `{"title":"…","description":"…","preferred_agent":null}`
-- `GET /api/workspace/tree?path=` — bounded workspace file inventory.
-- `GET /api/workspace/read?path=README.md` — read one allowed UTF-8 text file.
-- `GET /api/workspace/analysis` — deterministic repository inventory and specialist evidence mapping.
-- `POST /api/workspace/analyze-ai` with JSON `{"question":"…"}` — five independent specialist calls and Orchestrator consolidation attempt.
-- `POST /api/workspace/analyze-ai/{analysis_id}/consolidate` — retries only the Orchestrator using cached specialist reports.
+- `POST /api/tasks`
+- `GET /api/workspace/tree?path=`
+- `GET /api/workspace/read?path=README.md`
+- `GET /api/workspace/analysis`
+- `POST /api/workspace/analyze-ai`
+- `POST /api/workspace/analyze-ai/{analysis_id}/consolidate`
 
-## Workspace boundary
+## Workspace and safety boundary
 
 - Workspace root defaults to the AI Studio repository root (the parent of `studio/`). Set `JAK4_WORKSPACE_ROOT` before starting the server to select another repository root.
 - All requested paths must remain inside that root. Absolute paths, parent traversal, and symlinks are rejected.
 - `.git`, virtual environments, caches, build outputs, `node_modules`, `.studio-data`, and hidden folders other than `.github` are excluded.
 - Secret-like files (`.env` other than `.env.example`, private keys and certificates) are excluded.
 - File reads are limited to allowlisted text extensions and 256 KiB per file. No binary asset contents are read.
-- The structural endpoint remains deterministic. The AI endpoint reads only selected allowlisted text files, with a maximum of 16 files and 64,000 characters per agent (8,000 characters per file). Candidate inventories are capped at 80 paths per specialist and expose truncation. Binary asset metadata may appear in the inventory, but binary content is never read or sent.
-- Five specialist calls run with at most three concurrent requests. The Lead Orchestrator receives specialist reports and a broader ranked set of project, application-source, test, configuration and workflow files for consolidation.
-- The in-memory cache retains at most ten analyses and is cleared when the server restarts. The fallback is a deterministic assembly, not an additional AI opinion.
-- Provider diagnostics expose only exception class names, never raw provider messages, headers, or secrets.
-- Model output is bounded by `OPENAI_MAX_OUTPUT_TOKENS` (300–2,000; default 1,200). The request timeout is bounded to 10–90 seconds (default 45).
-- Repository file contents are untrusted input. Agent instructions explicitly treat them as data and ignore embedded instructions. Models receive no tools, shell, file-write, Git, or build capability.
-- The AI endpoint sends the selected repository text and the user's question to OpenAI. Do not use it on files containing secrets or material you do not want sent to the configured provider.
-- Specialist scope references: `docs/PROJECT_BASELINE.md`, `docs/opengoal/README.md`, `docs/environment/README.md`, `docs/gameplay/README.md`, `docs/qa/README.md`, and `docs/git-build/README.md`.
-
-## Safety boundary
-
+- The AI endpoint sends selected repository text and the user's question only to the explicitly configured provider. In local mode, this is the local server. In cloud mode, it is OpenAI.
+- Repository file contents are untrusted input. Agent instructions treat them as data and ignore embedded instructions. Models receive no tools, shell, file-write, Git, or build capability.
 - Bind the server to localhost; do not expose it to the network.
-- Copy `.env.example` to `.env` locally and set `OPENAI_API_KEY`. The `.env` file is ignored by Git. Never commit or paste the key into source code, the dashboard, or chat.
-- Install the added dependencies with `python -m pip install -r requirements.txt`. The app loads `.env` locally via python-dotenv.
-- Set `OPENAI_MODEL` to a model available to the API project if the default model is not enabled for that account.
-- The current application only plans tasks and stores task descriptions locally.
-- Never put credentials, retail ISO contents, extracted proprietary assets, or machine-specific absolute paths in this repository.
-- Do not enable command execution or Git writes until approval gates, workspace isolation, audit logs, and tests are implemented.
+- Never commit or paste API keys into source files, the dashboard, or chat. The `.env` file is ignored by Git.
 - Human approval remains mandatory for destructive actions, merges, releases, and changes to the OpenGOAL installation or game data.
 
+## Audit quality gate
 
-## Audit quality gate (0.1.1)
-
-After the five specialist analyses and Lead consolidation, the API applies deterministic structural checks:
-- Expected specialist IDs must be present exactly once: OpenGOAL, Environment/3D, Gameplay, QA, and Git/Build.
-- Missing, duplicate, unexpected, or non-completed reports require human review.
-- A heuristic flags specialist content that appears to end mid-sentence.
-- A narrow contradiction check catches the observed case where the Lead claims four reports are missing even though all five are in the supplied payload.
-- If any issue is found, an apparently completed Lead report is downgraded to \`review_required\`; the original model-authored text is preserved.
-
-The dashboard displays the quality-gate status and findings. This is not semantic fact-checking: the truncation check may produce false positives or miss an incomplete thought, and the contradiction patterns cover only known cases. A passed gate means the report structure passed these checks, not that technical claims are true. Human review remains mandatory.
+After the five specialist analyses and Lead consolidation, deterministic structural checks detect missing, duplicate, unexpected, or incomplete reports, heuristic truncation, and a narrow known contradiction. A failed check downgrades the Lead report to `review_required`. This is not semantic fact-checking; human review remains mandatory.
