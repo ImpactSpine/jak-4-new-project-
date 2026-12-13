@@ -83,4 +83,27 @@ def test_repository_analysis_assigns_scoped_evidence(isolated_workspace):
     assert "orchestrator" in result["agents"]
     assert "qa" in result["agents"]
     assert "studio/main.py" in result["agents"]["orchestrator"]["evidence"]
+    assert result["agents"]["opengoal"]["evidence_status"] == "missing"
+    assert result["agents"]["opengoal"]["gap_notice"]
+    assert "studio/models.py" not in result["agents"]["environment"]["evidence"]
+    assert result["coverage"]["specialist_count"] == 5
     assert any("deterministica" in item for item in result["limitations"])
+
+
+def test_specialist_scopes_use_documentation_areas(isolated_workspace):
+    (isolated_workspace / "docs" / "opengoal").mkdir(parents=True)
+    (isolated_workspace / "docs" / "opengoal" / "README.md").write_text(
+        "# OpenGOAL scope\\n", encoding="utf-8"
+    )
+    (isolated_workspace / "docs" / "environment").mkdir()
+    (isolated_workspace / "docs" / "environment" / "README.md").write_text(
+        "# Environment scope\\n", encoding="utf-8"
+    )
+    (isolated_workspace / "docs" / "gameplay").mkdir()
+    (isolated_workspace / "docs" / "gameplay" / "README.md").write_text(
+        "# Gameplay scope\\n", encoding="utf-8"
+    )
+    result = workspace.analyze_workspace()
+    assert "docs/opengoal/README.md" in result["agents"]["opengoal"]["evidence"]
+    assert "docs/environment/README.md" in result["agents"]["environment"]["evidence"]
+    assert "docs/gameplay/README.md" in result["agents"]["gameplay"]["evidence"]
