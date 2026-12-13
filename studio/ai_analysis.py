@@ -201,7 +201,7 @@ def consolidate_cached_analysis(analysis_id: str) -> dict[str, Any]:
         record = _ANALYSIS_CACHE.get(analysis_id)
     if record is None:
         raise KeyError("Analisi non disponibile in memoria. Avvia una nuova analisi.")
-    if record.get("orchestrator_report", {}).get("status") == "completed":
+    if (record.get("orchestrator_report") or {}).get("status") == "completed":
         return record
     errors = [item for item in record["errors"] if item["agent_id"] != "orchestrator"]
     try:
