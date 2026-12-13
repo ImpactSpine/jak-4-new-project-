@@ -45,15 +45,23 @@ def _is_ignored(path: Path) -> bool:
 
 
 def _safe_path(relative_path: str = "") -> Path:
-    candidate = (WORKSPACE_ROOT / relative_path).resolve()
+    requested = Path(relative_path) if relative_path else Path(".")
+    if requested.is_absolute():
+        raise WorkspaceError("Sono ammessi solo percorsi relativi alla workspace.")
+    lexical = WORKSPACE_ROOT
+    for part in requested.parts:
+        if part in {"", "."}:
+            continue
+        lexical = lexical / part
+        if lexical.is_symlink():
+            raise WorkspaceError("I collegamenti simbolici non sono accessibili.")
+    candidate = lexical.resolve()
     try:
         candidate.relative_to(WORKSPACE_ROOT)
     except ValueError as exc:
         raise WorkspaceError("Il percorso richiesto esce dalla workspace autorizzata.") from exc
     if not candidate.exists():
         raise WorkspaceError("Percorso non trovato nella workspace.")
-    if candidate.is_symlink():
-        raise WorkspaceError("I collegamenti simbolici non sono accessibili.")
     return candidate
 
 
