@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from studio.agents import AGENTS, public_agent
 from studio.models import TaskRecord, TaskRequest
 from studio.orchestrator import create_plan
+from studio.workspace import WorkspaceError, analyze_workspace, list_workspace, read_workspace_file
 
 
 APP_ROOT = Path(__file__).resolve().parent
@@ -62,6 +63,30 @@ def list_agents():
 def list_tasks():
     with _LOCK:
         return [task.model_dump(mode="json") for task in reversed(read_tasks())]
+
+
+@app.get("/api/workspace/tree")
+def workspace_tree(path: str = ""):
+    try:
+        return list_workspace(path)
+    except WorkspaceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/workspace/read")
+def workspace_read(path: str):
+    try:
+        return read_workspace_file(path)
+    except WorkspaceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/workspace/analysis")
+def workspace_analysis():
+    try:
+        return analyze_workspace()
+    except WorkspaceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/tasks", response_model=TaskRecord, status_code=201)
