@@ -7,6 +7,7 @@ GLOBAL_KEYWORDS = (
     "architecture", "architectural", "ai studio", "multi-agent", "multi agent",
     "orchestrator", "orchestration", "coordinate", "coordination",
     "roadmap", "end-to-end", "cross-functional", "all agents",
+    "analisi completa", "progetto", "architettura", "tutti gli agenti", "coordinare",
 )
 
 SPECIALIST_KEYWORDS = {
