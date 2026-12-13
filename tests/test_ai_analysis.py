@@ -42,6 +42,7 @@ def make_evidence_tree(root):
 
 def test_ai_analysis_requires_local_api_key(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("AI_PROVIDER", "openai")
     with pytest.raises(ai_analysis.AIConfigurationError):
         ai_analysis.analyze_with_ai("Analizza lo stato del progetto")
 
@@ -49,6 +50,7 @@ def test_ai_analysis_requires_local_api_key(monkeypatch):
 def test_ai_analysis_runs_five_specialists_and_orchestrator(tmp_path, monkeypatch):
     make_evidence_tree(tmp_path)
     monkeypatch.setattr(workspace, "WORKSPACE_ROOT", tmp_path.resolve())
+    monkeypatch.setenv("AI_PROVIDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
     fake_client = FakeClient()
     monkeypatch.setattr(ai_analysis, "_client", lambda: fake_client)
@@ -73,6 +75,7 @@ def test_ai_analysis_runs_five_specialists_and_orchestrator(tmp_path, monkeypatc
 def test_orchestrator_failure_uses_fallback_and_retry_reuses_specialists(tmp_path, monkeypatch):
     make_evidence_tree(tmp_path)
     monkeypatch.setattr(workspace, "WORKSPACE_ROOT", tmp_path.resolve())
+    monkeypatch.setenv("AI_PROVIDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
 
     class FailSixthResponses(FakeResponses):
@@ -106,6 +109,54 @@ def test_unknown_cached_analysis_is_rejected():
 
 
 def test_ai_analysis_rejects_oversized_question(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
     with pytest.raises(ValueError):
         ai_analysis.analyze_with_ai("x" * (ai_analysis.MAX_QUESTION_CHARS + 1))
+
+ 
+class FakeChatCompletions:
+    def __init__(self):
+        self.calls = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        message = SimpleNamespace(content="## Sintesi\\nAnalisi locale simulata.")
+        return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+
+class FakeLocalClient:
+    def __init__(self):
+        self.chat = SimpleNamespace(completions=FakeChatCompletions())
+
+
+def test_local_provider_is_default_and_never_uses_cloud(tmp_path, monkeypatch):
+    make_evidence_tree(tmp_path)
+    monkeypatch.setattr(workspace, "WORKSPACE_ROOT", tmp_path.resolve())
+    monkeypatch.delenv("AI_PROVIDER", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("LOCAL_AI_MODEL", "test-local-model")
+    monkeypatch.setenv("LOCAL_AI_BASE_URL", "http://127.0.0.1:1234/v1")
+    fake_client = FakeLocalClient()
+    monkeypatch.setattr(ai_analysis, "_client", lambda provider=None: fake_client)
+
+    status = ai_analysis.ai_status()
+    assert status["provider"] == "local"
+    assert status["configured"] is True
+    assert status["cloud_api_used"] is False
+
+    result = ai_analysis.analyze_with_ai("Analizza il repository in locale")
+
+    assert result["provider"] == "local"
+    assert len(fake_client.chat.completions.calls) == 6
+    assert "nessuna API cloud" in result["limitations"][0]
+
+
+def test_local_provider_requires_model_without_falling_back_to_openai(monkeypatch):
+    monkeypatch.delenv("AI_PROVIDER", raising=False)
+    monkeypatch.delenv("LOCAL_AI_MODEL", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "must-not-be-used")
+    assert ai_analysis.ai_status()["provider"] == "local"
+    assert ai_analysis.ai_status()["configured"] is False
+    with pytest.raises(ai_analysis.AIConfigurationError, match="Provider locale non configurato"):
+        ai_analysis.analyze_with_ai("Test locale")
