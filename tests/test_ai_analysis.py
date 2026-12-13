@@ -70,6 +70,41 @@ def test_ai_analysis_runs_five_specialists_and_orchestrator(tmp_path, monkeypatc
     assert "docs/opengoal/README.md" not in gameplay_call["input"]
 
 
+def test_orchestrator_failure_uses_fallback_and_retry_reuses_specialists(tmp_path, monkeypatch):
+    make_evidence_tree(tmp_path)
+    monkeypatch.setattr(workspace, "WORKSPACE_ROOT", tmp_path.resolve())
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
+
+    class FailSixthResponses(FakeResponses):
+        def create(self, **kwargs):
+            self.calls.append(kwargs)
+            if len(self.calls) == 6:
+                raise RuntimeError("sensitive provider message")
+            return SimpleNamespace(output_text="## Sintesi\\nReport specialista.")
+
+    fake_client = FakeClient()
+    fake_client.responses = FailSixthResponses()
+    monkeypatch.setattr(ai_analysis, "_client", lambda: fake_client)
+
+    result = ai_analysis.analyze_with_ai("Analizza stato e priorità")
+    assert len(result["specialist_reports"]) == 5
+    assert result["orchestrator_report"]["status"] == "fallback"
+    assert "assemblaggio deterministico" in result["orchestrator_report"]["content"]
+    assert "RuntimeError" in result["errors"][-1]["message"]
+    assert "sensitive provider message" not in str(result)
+
+    fake_client.responses.fail_on_call = None
+    retried = ai_analysis.consolidate_cached_analysis(result["analysis_id"])
+    assert retried["orchestrator_report"]["status"] == "completed"
+    assert len(fake_client.responses.calls) == 7
+    assert len(retried["specialist_reports"]) == 5
+
+
+def test_unknown_cached_analysis_is_rejected():
+    with pytest.raises(KeyError):
+        ai_analysis.consolidate_cached_analysis("unknown-analysis")
+
+
 def test_ai_analysis_rejects_oversized_question(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
     with pytest.raises(ValueError):
