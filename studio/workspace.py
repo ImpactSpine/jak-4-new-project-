@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import os
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+
+APP_ROOT = Path(__file__).resolve().parent
+DEFAULT_WORKSPACE_ROOT = APP_ROOT.parent
+WORKSPACE_ROOT = Path(os.getenv("JAK4_WORKSPACE_ROOT", str(DEFAULT_WORKSPACE_ROOT))).resolve()
+
+IGNORED_DIRS = {
+    ".git", ".venv", "venv", "__pycache__", ".pytest_cache",
+    ".mypy_cache", ".ruff_cache", ".studio-data", "node_modules",
+    "dist", "build", ".next", ".tox",
+}
+SENSITIVE_NAMES = {".env", ".env.local", ".env.production", "id_rsa", "id_ed25519"}
+SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
+TEXT_SUFFIXES = {
+    ".py", ".md", ".txt", ".toml", ".ini", ".cfg", ".yml", ".yaml",
+    ".json", ".jsonl", ".html", ".css", ".js", ".ts", ".tsx", ".jsx",
+    ".xml", ".cmake", ".ps1", ".bat", ".sh", ".c", ".h", ".cpp", ".hpp",
+    ".goal", ".gc", ".gitignore", ".example",
+}
+MAX_FILE_BYTES = 256 * 1024
+MAX_INDEX_FILES = 5000
+
+
+class WorkspaceError(ValueError):
+    pass
+
+
+def _is_sensitive(path: Path) -> bool:
+    name = path.name.lower()
+    return (
+        name in SENSITIVE_NAMES
+        or (name.startswith(".env") and name != ".env.example")
+        or path.suffix.lower() in SENSITIVE_SUFFIXES
+    )
+
+
+def _is_ignored(path: Path) -> bool:
+    return any(part in IGNORED_DIRS for part in path.parts)
+
+
+def _safe_path(relative_path: str = "") -> Path:
+    candidate = (WORKSPACE_ROOT / relative_path).resolve()
+    try:
+        candidate.relative_to(WORKSPACE_ROOT)
+    except ValueError as exc:
+        raise WorkspaceError("Il percorso richiesto esce dalla workspace autorizzata.") from exc
+    if not candidate.exists():
+        raise WorkspaceError("Percorso non trovato nella workspace.")
+    if candidate.is_symlink():
+        raise WorkspaceError("I collegamenti simbolici non sono accessibili.")
+    return candidate
+
+
+def list_workspace(relative_path: str = "") -> dict[str, Any]:
+    base = _safe_path(relative_path)
+    if not base.is_dir():
+        raise WorkspaceError("Il percorso richiesto non è una cartella.")
+
+    entries: list[dict[str, Any]] = []
+    for current, dirs, files in os.walk(base, followlinks=False):
+        current_path = Path(current)
+        dirs[:] = sorted(
+            name for name in dirs
+            if name not in IGNORED_DIRS
+            and not (current_path / name).is_symlink()
+            and not (name.startswith(".") and name != ".github")
+        )
+        for name in sorted(files):
+            path = current_path / name
+            if path.is_symlink() or _is_sensitive(path):
+                continue
+            try:
+                resolved = path.resolve(strict=True)
+                resolved.relative_to(WORKSPACE_ROOT)
+                stat = resolved.stat()
+            except (OSError, ValueError):
+                continue
+            rel = resolved.relative_to(WORKSPACE_ROOT).as_posix()
+            entries.append({
+                "path": rel,
+                "kind": "file",
+                "size": stat.st_size,
+                "extension": resolved.suffix.lower() or "[no extension]",
+            })
+            if len(entries) >= MAX_INDEX_FILES:
+                break
+        if len(entries) >= MAX_INDEX_FILES:
+            break
+
+    return {
+        "workspace_root_name": WORKSPACE_ROOT.name,
+        "requested_path": relative_path or ".",
+        "file_count": len(entries),
+        "truncated": len(entries) >= MAX_INDEX_FILES,
+        "entries": entries,
+    }
+
+
+def read_workspace_file(relative_path: str) -> dict[str, Any]:
+    if not relative_path or Path(relative_path).is_absolute():
+        raise WorkspaceError("Specificare un percorso relativo alla workspace.")
+    path = _safe_path(relative_path)
+    if not path.is_file():
+        raise WorkspaceError("Il percorso richiesto non è un file.")
+    if _is_ignored(path) or _is_sensitive(path):
+        raise WorkspaceError("Questo file è escluso dalla lettura.")
+    if path.suffix.lower() not in TEXT_SUFFIXES and path.name not in {".gitignore", "Dockerfile"}:
+        raise WorkspaceError("Formato non testuale o non autorizzato.")
+    size = path.stat().st_size
+    if size > MAX_FILE_BYTES:
+        raise WorkspaceError(f"File troppo grande: limite {MAX_FILE_BYTES} byte.")
+    try:
+        content = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise WorkspaceError("Il file non è testo UTF-8 leggibile.") from exc
+    return {"path": path.relative_to(WORKSPACE_ROOT).as_posix(), "size": size, "content": content}
+
+
+AGENT_SCOPES = {
+    "orchestrator": ("Panoramica repository, struttura e dipendenze tra aree.", lambda p: True),
+    "opengoal": ("Sorgenti e configurazione del motore/toolchain.", lambda p: any(k in p.lower() for k in ("opengoal", "goal_src", "cmake", "compiler", "engine", "runtime")) or p.lower().endswith((".goal", ".gc", ".cpp", ".hpp", ".h"))),
+    "environment": ("Pipeline e specifiche degli asset e degli ambienti.", lambda p: any(k in p.lower() for k in ("asset", "environment", "level", "model", "geometry", "collision", "gltf", "texture")) or p.lower().endswith((".glb", ".gltf"))),
+    "gameplay": ("Specifiche e sorgenti dei sistemi di gioco.", lambda p: any(k in p.lower() for k in ("gameplay", "player", "combat", "weapon", "vehicle", "mission", "boss", "input"))),
+    "qa": ("Test, workflow CI e documentazione di verifica.", lambda p: "test" in p.lower() or ".github/workflows/" in p.lower() or p.lower().endswith(("pytest.ini", "tox.ini"))),
+    "git_build": ("Configurazione Git, dipendenze e pipeline di build.", lambda p: p.lower().startswith(".github/") or p.lower() in {"requirements.txt", "requirements-dev.txt", "pyproject.toml", "cmakelists.txt", ".gitignore"}),
+}
+
+
+def analyze_workspace() -> dict[str, Any]:
+    inventory = list_workspace()
+    entries = inventory["entries"]
+    extensions = Counter(item["extension"] for item in entries)
+    top_level = sorted({item["path"].split("/", 1)[0] for item in entries})
+    agents = {}
+    for agent_id, (scope, predicate) in AGENT_SCOPES.items():
+        matched = [item["path"] for item in entries if predicate(item["path"])]
+        agents[agent_id] = {
+            "scope": scope,
+            "matched_file_count": len(matched),
+            "evidence": matched[:40],
+            "evidence_truncated": len(matched) > 40,
+        }
+    return {
+        "workspace_root_name": inventory["workspace_root_name"],
+        "file_count": inventory["file_count"],
+        "truncated": inventory["truncated"],
+        "top_level_paths": top_level,
+        "extensions": dict(sorted(extensions.items())),
+        "agents": agents,
+        "limitations": [
+            "Analisi strutturale deterministica: non sono state avviate sessioni LLM indipendenti.",
+            "I file sono indicizzati per percorso e metadati; il contenuto viene letto solo tramite endpoint read-only dedicato.",
+            "Nessun file è stato modificato e nessun comando o processo di build è stato eseguito.",
+        ],
+    }
