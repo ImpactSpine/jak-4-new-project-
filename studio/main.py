@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-from studio.ai_analysis import AIConfigurationError, AIProviderError, ai_status, analyze_with_ai
+from studio.ai_analysis import AIConfigurationError, AIProviderError, ai_status, analyze_with_ai, consolidate_cached_analysis
 from studio.agents import AGENTS, public_agent
 from studio.models import AIAnalysisRequest, TaskRecord, TaskRequest
 from studio.orchestrator import create_plan
@@ -106,6 +106,18 @@ def workspace_analyze_ai(request: AIAnalysisRequest):
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except AIProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/workspace/analyze-ai/{analysis_id}/consolidate")
+def workspace_retry_consolidation(analysis_id: str):
+    try:
+        return consolidate_cached_analysis(analysis_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AIConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AIProviderError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
