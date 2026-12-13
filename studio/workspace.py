@@ -26,7 +26,7 @@ TEXT_SUFFIXES = {
 }
 TEXT_FILENAMES = {
     ".gitignore", "Dockerfile", "Containerfile", "Makefile",
-    "CMakeLists.txt", "CMakePresets.json", "Justfile", "meson.build",
+    "CMakeLists.txt", "CMakePresets.json", "Justfile", "meson.build", ".env.example",
 }
 BINARY_ASSET_SUFFIXES = {
     ".glb", ".gltf", ".fbx", ".obj", ".mtl", ".blend", ".png", ".jpg",
