@@ -126,5 +126,6 @@ def test_analysis_exposes_file_metadata_and_specialist_inventory(isolated_worksp
 
 
 def test_reads_safe_repository_dotfiles(isolated_workspace):
+    (isolated_workspace / ".gitignore").write_text(".env\n", encoding="utf-8")
     assert workspace.read_workspace_file(".gitignore")["path"] == ".gitignore"
     assert workspace.read_workspace_file(".env.example")["content"] == "API_KEY="
