@@ -15,6 +15,8 @@
 - Specialist coverage reporting with explicit missing-evidence notices; no gap is filled with invented technical assumptions.
 - Initial project baseline and dedicated scope documents for OpenGOAL, Environment/3D, Gameplay, QA, and Git/Build.
 - Optional OpenAI Responses API integration for five independent, read-only specialist analyses followed by Lead Orchestrator consolidation.
+- Bounded in-memory cache for the latest ten analyses, enabling Orchestrator-only retry without rerunning specialists.
+- Deterministic fallback assembly when Orchestrator consolidation fails; specialist reports remain available.
 - Local-only API key loading from an ignored `.env` file, bounded evidence selection, bounded output, request timeout, and provider error handling.
 - Workspace path confinement, symlink rejection, sensitive-file exclusions, ignored-directory exclusions, and file-size limits.
 - Unit tests for routing, workspace security, and safety-mode behavior.
@@ -59,7 +61,8 @@ If PowerShell blocks activation, run the server with the virtual environment int
 - `GET /api/workspace/tree?path=` — bounded workspace file inventory.
 - `GET /api/workspace/read?path=README.md` — read one allowed UTF-8 text file.
 - `GET /api/workspace/analysis` — deterministic repository inventory and specialist evidence mapping.
-- `POST /api/workspace/analyze-ai` with JSON `{"question":"…"}` — five independent specialist Responses API calls and one Orchestrator consolidation. Requires local `OPENAI_API_KEY`.
+- `POST /api/workspace/analyze-ai` with JSON `{"question":"…"}` — five independent specialist calls and Orchestrator consolidation attempt.
+- `POST /api/workspace/analyze-ai/{analysis_id}/consolidate` — retries only the Orchestrator using cached specialist reports.
 
 ## Workspace boundary
 
@@ -70,6 +73,8 @@ If PowerShell blocks activation, run the server with the virtual environment int
 - File reads are limited to allowlisted text extensions and 256 KiB per file. No binary asset contents are read.
 - The structural endpoint remains deterministic. The AI endpoint reads only selected allowlisted text files, with a maximum of 8 files and 48,000 characters per agent (12,000 characters per file).
 - Five specialist calls run with at most three concurrent requests. The Lead Orchestrator receives specialist reports and project-level documents for consolidation.
+- The in-memory cache retains at most ten analyses and is cleared when the server restarts. The fallback is a deterministic assembly, not an additional AI opinion.
+- Provider diagnostics expose only exception class names, never raw provider messages, headers, or secrets.
 - Model output is bounded by `OPENAI_MAX_OUTPUT_TOKENS` (300–2,000; default 1,200). The request timeout is bounded to 10–90 seconds (default 45).
 - Repository file contents are untrusted input. Agent instructions explicitly treat them as data and ignore embedded instructions. Models receive no tools, shell, file-write, Git, or build capability.
 - The AI endpoint sends the selected repository text and the user's question to OpenAI. Do not use it on files containing secrets or material you do not want sent to the configured provider.
