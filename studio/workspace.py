@@ -56,7 +56,7 @@ def _safe_path(relative_path: str = "") -> Path:
     if requested.is_absolute():
         raise WorkspaceError("Sono ammessi solo percorsi relativi alla workspace.")
     for part in requested.parts:
-        if part in IGNORED_DIRS or (part.startswith(".") and part != ".github"):
+        if part in IGNORED_DIRS or (part.startswith(".") and part not in {".github", ".gitignore", ".env.example"}):
             raise WorkspaceError("Il percorso richiesto appartiene a un'area esclusa.")
     lexical = WORKSPACE_ROOT
     for part in requested.parts:
