@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jak 4 AI Studio</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, Segoe UI, sans-serif; background: #101318; color: #e8edf2; }
+    body { margin: 0; }
+    header { padding: 28px clamp(18px, 5vw, 64px); border-bottom: 1px solid #29313b; background: #151b22; }
+    h1 { margin: 0 0 8px; font-size: clamp(24px, 4vw, 36px); }
+    header p, .muted { color: #aab5c0; }
+    main { max-width: 1100px; margin: 28px auto; padding: 0 18px 48px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr) minmax(280px, .8fr); }
+    section { background: #171e26; border: 1px solid #2a3541; border-radius: 12px; padding: 20px; min-width: 0; }
+    h2 { margin-top: 0; font-size: 18px; }
+    label { display: block; margin: 14px 0 6px; color: #c7d0d9; }
+    input, textarea, select { box-sizing: border-box; width: 100%; padding: 11px; border-radius: 7px; border: 1px solid #394653; background: #0e1319; color: #edf2f7; font: inherit; }
+    textarea { min-height: 120px; resize: vertical; }
+    button { margin-top: 14px; padding: 11px 16px; border: 0; border-radius: 7px; background: #d7e5f2; color: #15202a; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: wait; }
+    .status { display: inline-block; padding: 5px 9px; border-radius: 20px; background: #263d32; color: #a8e0bd; font-size: 12px; }
+    .notice { padding: 12px; border-left: 3px solid #d5ad63; background: #29251c; color: #e8d9b7; border-radius: 4px; line-height: 1.5; }
+    .agent, .task { border-top: 1px solid #2a3541; padding: 13px 0; }
+    .agent:first-of-type, .task:first-of-type { border-top: 0; }
+    .agent strong, .task strong { display: block; margin-bottom: 4px; }
+    ul { padding-left: 20px; color: #c4ced8; line-height: 1.55; }
+    #message { min-height: 22px; color: #b7c8d8; }
+    @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Jak 4 AI Studio</h1>
+    <p>Legacy of the Dark Makers · Control plane locale</p>
+    <span class="status" id="health">Verifica sistema…</span>
+  </header>
+  <main>
+    <section>
+      <h2>Crea un'attività</h2>
+      <p class="muted">Descrivi un obiettivo tecnico. L'orchestratore selezionerà lo specialista e preparerà un piano verificabile.</p>
+      <div class="notice">Modalità iniziale: sola pianificazione. Nessun agente modifica file, esegue comandi o invia modifiche a GitHub.</div>
+      <form id="task-form">
+        <label for="title">Titolo</label>
+        <input id="title" minlength="3" maxlength="160" required placeholder="Es. Analizzare la pipeline di build OpenGOAL">
+        <label for="description">Descrizione e risultato atteso</label>
+        <textarea id="description" minlength="5" maxlength="5000" required placeholder="Descrivi il problema, i vincoli e come verificare il risultato…"></textarea>
+        <label for="agent">Specialista (facoltativo)</label>
+        <select id="agent"><option value="">Assegnazione automatica</option></select>
+        <button id="submit" type="submit">Pianifica attività</button>
+      </form>
+      <p id="message" role="status"></p>
+      <div id="latest"></div>
+    </section>
+    <section>
+      <h2>Agenti registrati</h2>
+      <div id="agents" class="muted">Caricamento…</div>
+      <h2 style="margin-top:24px">Attività recenti</h2>
+      <div id="tasks" class="muted">Nessuna attività ancora.</div>
+    </section>
+  </main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path, options) {
+  const response = await fetch(path, options);
+  if (!response.ok) throw new Error((await response.json()).detail || response.statusText);
+  return response.json();
+}
+function renderPlan(task) {
+  $('latest').innerHTML = '<div class="task"><strong>' + esc(task.title) + '</strong><p class="muted">Assegnata a: ' + esc(task.assigned_agent) + ' · ' + esc(task.status) + '</p><h3>Piano</h3><ul>' + task.plan.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><h3>Criteri di accettazione</h3><ul>' + task.acceptance_criteria.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+}
+async function refresh() {
+  const [agents, tasks, health] = await Promise.all([api('/api/agents'), api('/api/tasks'), api('/api/health')]);
+  $('health').textContent = 'Sistema online · ' + health.mode;
+  $('agents').innerHTML = agents.map(a => '<div class="agent"><strong>' + esc(a.name) + '</strong><div>' + esc(a.specialty) + '</div><small class="muted">' + esc(a.mode) + '</small></div>').join('');
+  $('agent').innerHTML = '<option value="">Assegnazione automatica</option>' + agents.map(a => '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>').join('');
+  $('tasks').innerHTML = tasks.length ? tasks.slice(0, 8).map(t => '<div class="task"><strong>' + esc(t.title) + '</strong><span class="muted">' + esc(t.assigned_agent) + ' · ' + esc(t.status) + '</span></div>').join('') : 'Nessuna attività ancora.';
+}
+$('task-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('submit').disabled = true;
+  $('message').textContent = 'Pianificazione in corso…';
+  try {
+    const task = await api('/api/tasks', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({title:$('title').value, description:$('description').value, preferred_agent:$('agent').value || null})});
+    renderPlan(task);
+    $('message').textContent = 'Piano creato e salvato localmente.';
+    $('task-form').reset();
+    await refresh();
+  } catch (error) { $('message').textContent = 'Errore: ' + error.message; }
+  finally { $('submit').disabled = false; }
+});
+refresh().catch(error => { $('health').textContent = 'Errore di connessione'; $('message').textContent = error.message; });
+</script>
+</body>
+</html>
