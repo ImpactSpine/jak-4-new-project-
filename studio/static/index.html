@@ -123,7 +123,10 @@ function renderAIReport(report) {
   lastAnalysisId = report.analysis_id || lastAnalysisId;
   const specialistHtml = report.specialist_reports.map(item =>
     '<div class="ai-report"><strong>' + esc(item.agent_name) + '</strong>' +
-    '<p class="ai-meta">Evidenze: ' + item.evidence_files.map(esc).join(', ') + '</p>' +
+    '<p class="ai-meta">File letti: ' + item.evidence_files.length + ' / ' +
+    esc(item.evidence_files_available ?? 'n/d') + ' individuati' +
+    (item.evidence_inventory_truncated ? ' · inventario parziale' : '') + '</p>' +
+    '<p class="ai-meta">Contenuti letti: ' + item.evidence_files.map(esc).join(', ') + '</p>' +
     '<div class="ai-content">' + esc(item.content) + '</div></div>'
   ).join('');
   const orchestrator = report.orchestrator_report;
@@ -135,9 +138,20 @@ function renderAIReport(report) {
     '<div class="notice"><strong>Diagnostica</strong><ul>' +
     report.errors.map(e => '<li>' + esc(e.agent_id) + ': ' + esc(e.message) + '</li>').join('') +
     '</ul></div>' : '';
+  const inventory = report.workspace_analysis || {};
+  const coverage = inventory.coverage || {};
+  const fileKinds = Object.entries(inventory.file_kinds || {}).map(([kind, count]) =>
+    esc(kind) + ': ' + esc(count)
+  ).join(' · ');
+  const inventoryHtml = '<div class="notice"><strong>Inventario effettivo:</strong> ' +
+    esc(inventory.file_count ?? 'n/d') + ' file · ' + fileKinds +
+    '<br>Copertura: ' + esc(coverage.specialists_with_evidence ?? 'n/d') + ' / ' +
+    esc(coverage.specialist_count ?? 'n/d') + ' specialisti con evidenze pertinenti.' +
+    (inventory.truncated ? '<br>Attenzione: inventario globale troncato al limite configurato.' : '') +
+    '</div>';
   $('ai-results').innerHTML = '<p class="ai-meta">Provider: ' + esc(report.provider) +
     ' · Modello: ' + esc(report.model) + ' · Repository: ' + esc(report.workspace_root_name) +
-    ' · Modalità: sola lettura</p>' + orchestratorHtml + '<h3>Report specialistici</h3>' +
+    ' · Modalità: sola lettura</p>' + inventoryHtml + orchestratorHtml + '<h3>Report specialistici</h3>' +
     specialistHtml + errorsHtml + '<div class="notice">' +
     report.limitations.map(esc).join('<br>') + '</div>';
   $('ai-retry').hidden = !(lastAnalysisId && orchestrator && orchestrator.status === 'fallback');
