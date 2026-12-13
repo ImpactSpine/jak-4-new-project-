@@ -37,7 +37,7 @@
   <main>
     <section>
       <h2>Crea un'attività</h2>
-      <p class="muted">Descrivi un obiettivo tecnico. L'orchestratore selezionerà lo specialista e preparerà un piano verificabile.</p>
+      <p class="muted">Descrivi un obiettivo tecnico. Il Lead Orchestrator può coordinare più specialisti e preparare un piano verificabile.</p>
       <div class="notice">Modalità iniziale: sola pianificazione. Nessun agente modifica file, esegue comandi o invia modifiche a GitHub.</div>
       <form id="task-form">
         <label for="title">Titolo</label>
@@ -67,14 +67,19 @@ async function api(path, options) {
   return response.json();
 }
 function renderPlan(task) {
-  $('latest').innerHTML = '<div class="task"><strong>' + esc(task.title) + '</strong><p class="muted">Assegnata a: ' + esc(task.assigned_agent) + ' · ' + esc(task.status) + '</p><h3>Piano</h3><ul>' + task.plan.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><h3>Criteri di accettazione</h3><ul>' + task.acceptance_criteria.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+  const team = (task.assigned_agents || [task.assigned_agent]).join(', ');
+  const workstreams = (task.workstreams || []).map(w =>
+    '<div class="task"><strong>' + esc(w.agent_id) + '</strong><p>' + esc(w.objective) + '</p><ul>' +
+    w.deliverables.map(item => '<li>' + esc(item) + '</li>').join('') + '</ul></div>'
+  ).join('');
+  $('latest').innerHTML = '<div class="task"><strong>' + esc(task.title) + '</strong><p class="muted">Responsabile: ' + esc(task.assigned_agent) + ' · ' + esc(task.status) + '</p><p class="muted">Team: ' + esc(team) + '</p><p>' + esc(task.routing_reason || '') + '</p><h3>Piano coordinato</h3><ul>' + task.plan.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><h3>Workstream specialistici</h3>' + (workstreams || '<p class="muted">Nessun workstream aggiuntivo.</p>') + '<h3>Criteri di accettazione</h3><ul>' + task.acceptance_criteria.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><h3>Vincoli di sicurezza</h3><ul>' + task.safety_notes.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
 }
 async function refresh() {
   const [agents, tasks, health] = await Promise.all([api('/api/agents'), api('/api/tasks'), api('/api/health')]);
   $('health').textContent = 'Sistema online · ' + health.mode;
   $('agents').innerHTML = agents.map(a => '<div class="agent"><strong>' + esc(a.name) + '</strong><div>' + esc(a.specialty) + '</div><small class="muted">' + esc(a.mode) + '</small></div>').join('');
   $('agent').innerHTML = '<option value="">Assegnazione automatica</option>' + agents.map(a => '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>').join('');
-  $('tasks').innerHTML = tasks.length ? tasks.slice(0, 8).map(t => '<div class="task"><strong>' + esc(t.title) + '</strong><span class="muted">' + esc(t.assigned_agent) + ' · ' + esc(t.status) + '</span></div>').join('') : 'Nessuna attività ancora.';
+  $('tasks').innerHTML = tasks.length ? tasks.slice(0, 8).map(t => '<div class="task"><strong>' + esc(t.title) + '</strong><span class="muted">' + esc((t.assigned_agents || [t.assigned_agent]).join(', ')) + ' · ' + esc(t.status) + '</span></div>').join('') : 'Nessuna attività ancora.';
 }
 $('task-form').addEventListener('submit', async (event) => {
   event.preventDefault();
