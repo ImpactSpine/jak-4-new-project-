@@ -50,8 +50,8 @@ def ai_status() -> dict[str, Any]:
     configured = bool(os.getenv("OPENAI_API_KEY", "").strip())
     return {
         "configured": configured,
-        "provider": "openai",
-        "model": DEFAULT_MODEL,
+        "provider": provider,
+        "model": model,
         "analysis_enabled": configured,
         "execution_enabled": False,
     }
