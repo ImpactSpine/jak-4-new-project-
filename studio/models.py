@@ -29,11 +29,21 @@ class AgentInfo(BaseModel):
     capabilities: list[str]
 
 
+class TaskWorkstream(BaseModel):
+    agent_id: str
+    objective: str
+    deliverables: list[str]
+    depends_on: list[str] = Field(default_factory=list)
+
+
 class TaskRecord(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid4()))
     title: str
     description: str
     assigned_agent: str
+    assigned_agents: list[str] = Field(default_factory=list)
+    routing_reason: str = ""
+    workstreams: list[TaskWorkstream] = Field(default_factory=list)
     status: TaskStatus = TaskStatus.PLANNED
     plan: list[str]
     acceptance_criteria: list[str]
