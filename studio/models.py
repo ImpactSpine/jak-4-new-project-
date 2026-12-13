@@ -49,3 +49,7 @@ class TaskRecord(BaseModel):
     acceptance_criteria: list[str]
     safety_notes: list[str]
     created_at: datetime = Field(default_factory=utc_now)
+
+
+class AIAnalysisRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
