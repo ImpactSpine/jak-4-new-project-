@@ -23,7 +23,7 @@
 
 ## What does not exist yet
 
-This milestone contains optional model-backed analysis, but not autonomous execution agents. It still does **not** contain shell execution, file-editing tools, Git write access, OpenGOAL integration, or automatic pull-request creation. The workspace analyzer inventories file paths and metadata and maps evidence paths to specialist scopes; the deterministic endpoint does not interpret source code semantically. The optional AI endpoint dispatches independent model sessions using bounded evidence. Scope mapping is path-based and intentionally avoids broad substring matches such as the word `model`. Each specialist report includes an evidence status and a gap notice when no relevant files are found. The read endpoint returns bounded UTF-8 text only for explicitly allowed text extensions.
+This milestone contains optional model-backed analysis, but not autonomous execution agents. It still does **not** contain shell execution, file-editing tools, Git write access, OpenGOAL integration, or automatic pull-request creation. The workspace analyzer inventories file paths and metadata and maps evidence paths to specialist scopes; the deterministic endpoint does not interpret source code semantically. The optional AI endpoint dispatches independent model sessions using ranked, bounded text evidence plus a metadata-only inventory. Scope mapping is path-based and intentionally avoids broad substring matches such as the word `model`. Each specialist report distinguishes candidate files discovered from text files actually read and includes explicit truncation state. Binary assets are not opened or sent to the model. The read endpoint returns bounded UTF-8 text only for explicitly allowed text extensions and safe repository dotfiles.
 
 ## Requirements
 
@@ -71,8 +71,8 @@ If PowerShell blocks activation, run the server with the virtual environment int
 - `.git`, virtual environments, caches, build outputs, `node_modules`, `.studio-data`, and hidden folders other than `.github` are excluded.
 - Secret-like files (`.env` other than `.env.example`, private keys and certificates) are excluded.
 - File reads are limited to allowlisted text extensions and 256 KiB per file. No binary asset contents are read.
-- The structural endpoint remains deterministic. The AI endpoint reads only selected allowlisted text files, with a maximum of 8 files and 48,000 characters per agent (12,000 characters per file).
-- Five specialist calls run with at most three concurrent requests. The Lead Orchestrator receives specialist reports and project-level documents for consolidation.
+- The structural endpoint remains deterministic. The AI endpoint reads only selected allowlisted text files, with a maximum of 16 files and 64,000 characters per agent (8,000 characters per file). Candidate inventories are capped at 80 paths per specialist and expose truncation. Binary asset metadata may appear in the inventory, but binary content is never read or sent.
+- Five specialist calls run with at most three concurrent requests. The Lead Orchestrator receives specialist reports and a broader ranked set of project, application-source, test, configuration and workflow files for consolidation.
 - The in-memory cache retains at most ten analyses and is cleared when the server restarts. The fallback is a deterministic assembly, not an additional AI opinion.
 - Provider diagnostics expose only exception class names, never raw provider messages, headers, or secrets.
 - Model output is bounded by `OPENAI_MAX_OUTPUT_TOKENS` (300–2,000; default 1,200). The request timeout is bounded to 10–90 seconds (default 45).

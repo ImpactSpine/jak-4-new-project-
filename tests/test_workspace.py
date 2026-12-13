@@ -107,3 +107,25 @@ def test_specialist_scopes_use_documentation_areas(isolated_workspace):
     assert "docs/opengoal/README.md" in result["agents"]["opengoal"]["evidence"]
     assert "docs/environment/README.md" in result["agents"]["environment"]["evidence"]
     assert "docs/gameplay/README.md" in result["agents"]["gameplay"]["evidence"]
+
+
+
+def test_analysis_exposes_file_metadata_and_specialist_inventory(isolated_workspace):
+    (isolated_workspace / "docs" / "opengoal").mkdir(parents=True)
+    (isolated_workspace / "docs" / "opengoal" / "README.md").write_text(
+        "# OpenGOAL scope\n", encoding="utf-8"
+    )
+    (isolated_workspace / "models").mkdir()
+    (isolated_workspace / "models" / "region.glb").write_bytes(b"glTF-binary-placeholder")
+    result = workspace.analyze_workspace()
+    opengoal = result["agents"]["opengoal"]
+    assert opengoal["matched_file_count"] == 1
+    assert opengoal["evidence_inventory"][0]["path"] == "docs/opengoal/README.md"
+    assert result["file_kinds"]["binary_asset_or_data"] == 1
+    assert any("asset" in item.lower() for item in result["limitations"])
+
+
+def test_reads_safe_repository_dotfiles(isolated_workspace):
+    (isolated_workspace / ".gitignore").write_text(".env\n", encoding="utf-8")
+    assert workspace.read_workspace_file(".gitignore")["path"] == ".gitignore"
+    assert workspace.read_workspace_file(".env.example")["content"] == "API_KEY="
