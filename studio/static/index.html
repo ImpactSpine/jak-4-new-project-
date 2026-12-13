@@ -25,6 +25,8 @@
     .agent strong, .task strong { display: block; margin-bottom: 4px; }
     ul { padding-left: 20px; color: #c4ced8; line-height: 1.55; }
     #message { min-height: 22px; color: #b7c8d8; }
+    #analysis { margin-top: 18px; }
+    .analysis-agent { border-top: 1px solid #2a3541; padding: 10px 0; }
     @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
   </style>
 </head>
@@ -38,7 +40,9 @@
     <section>
       <h2>Crea un'attività</h2>
       <p class="muted">Descrivi un obiettivo tecnico. Il Lead Orchestrator può coordinare più specialisti e preparare un piano verificabile.</p>
-      <div class="notice">Modalità iniziale: sola pianificazione. Nessun agente modifica file, esegue comandi o invia modifiche a GitHub.</div>
+      <div class="notice">Modalità sicura: ispezione repository in sola lettura. Nessun agente modifica file, esegue comandi o invia modifiche a GitHub.</div>
+      <button id="analyze" type="button">Analizza repository in sola lettura</button>
+      <div id="analysis"></div>
       <form id="task-form">
         <label for="title">Titolo</label>
         <input id="title" minlength="3" maxlength="160" required placeholder="Es. Analizzare la pipeline di build OpenGOAL">
@@ -74,6 +78,28 @@ function renderPlan(task) {
   ).join('');
   $('latest').innerHTML = '<div class="task"><strong>' + esc(task.title) + '</strong><p class="muted">Responsabile: ' + esc(task.assigned_agent) + ' · ' + esc(task.status) + '</p><p class="muted">Team: ' + esc(team) + '</p><p>' + esc(task.routing_reason || '') + '</p><h3>Piano coordinato</h3><ul>' + task.plan.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><h3>Workstream specialistici</h3>' + (workstreams || '<p class="muted">Nessun workstream aggiuntivo.</p>') + '<h3>Criteri di accettazione</h3><ul>' + task.acceptance_criteria.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><h3>Vincoli di sicurezza</h3><ul>' + task.safety_notes.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
 }
+async function analyzeRepository() {
+  $('analyze').disabled = true;
+  $('analysis').textContent = 'Indicizzazione controllata del repository in corso…';
+  try {
+    const report = await api('/api/workspace/analysis');
+    const agents = Object.entries(report.agents).map(([id, item]) =>
+      '<div class="analysis-agent"><strong>' + esc(id) + ' · ' + item.matched_file_count + ' file pertinenti</strong>' +
+      '<p class="muted">' + esc(item.scope) + '</p><ul>' +
+      item.evidence.slice(0, 8).map(path => '<li><code>' + esc(path) + '</code></li>').join('') +
+      '</ul></div>'
+    ).join('');
+    $('analysis').innerHTML = '<h3>Inventario repository: ' + esc(report.workspace_root_name) + '</h3>' +
+      '<p>' + report.file_count + ' file indicizzati · Cartelle principali: ' +
+      report.top_level_paths.map(esc).join(', ') + '</p><h3>Ambiti degli agenti</h3>' + agents +
+      '<div class="notice">' + report.limitations.map(esc).join('<br>') + '</div>';
+  } catch (error) {
+    $('analysis').textContent = 'Errore durante l’analisi: ' + error.message;
+  } finally {
+    $('analyze').disabled = false;
+  }
+}
+$('analyze').addEventListener('click', analyzeRepository);
 async function refresh() {
   const [agents, tasks, health] = await Promise.all([api('/api/agents'), api('/api/tasks'), api('/api/health')]);
   $('health').textContent = 'Sistema online · ' + health.mode;
