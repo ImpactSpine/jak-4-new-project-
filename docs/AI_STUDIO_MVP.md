@@ -11,13 +11,15 @@
 - Intent-aware deterministic routing, cross-functional specialist selection, explicit workstreams, and a structured coordinated plan.
 - Local JSONL persistence under `.studio-data/` by default.
 - Basic API health, agent and task endpoints.
-- Read-only workspace inventory, bounded UTF-8 file reads, and deterministic per-agent evidence mapping.
+- Read-only workspace inventory, bounded UTF-8 file reads, and deterministic per-agent evidence mapping based on explicit documentation areas and source paths.
+- Specialist coverage reporting with explicit missing-evidence notices; no gap is filled with invented technical assumptions.
+- Initial project baseline and dedicated scope documents for OpenGOAL, Environment/3D, Gameplay, QA, and Git/Build.
 - Workspace path confinement, symlink rejection, sensitive-file exclusions, ignored-directory exclusions, and file-size limits.
 - Unit tests for routing, workspace security, and safety-mode behavior.
 
 ## What does not exist yet
 
-This milestone still does **not** contain autonomous LLM agents, shell execution, file-editing tools, Git write access, OpenGOAL integration, or automatic pull-request creation. The workspace analyzer inventories file paths and metadata and maps evidence paths to specialist scopes; it does not interpret source code semantically and does not dispatch independent model sessions. The read endpoint returns bounded UTF-8 text only for explicitly allowed text extensions. A model provider and narrowly scoped tool adapters will be added only after the control plane and approval boundaries are tested.
+This milestone still does **not** contain autonomous LLM agents, shell execution, file-editing tools, Git write access, OpenGOAL integration, or automatic pull-request creation. The workspace analyzer inventories file paths and metadata and maps evidence paths to specialist scopes; it does not interpret source code semantically and does not dispatch independent model sessions. Scope mapping is path-based and intentionally avoids broad substring matches such as the word `model`. Each specialist report includes an evidence status and a gap notice when no relevant files are found. The read endpoint returns bounded UTF-8 text only for explicitly allowed text extensions. A model provider and narrowly scoped tool adapters will be added only after the control plane and approval boundaries are tested.
 
 ## Requirements
 
@@ -64,6 +66,7 @@ If PowerShell blocks activation, run the server with the virtual environment int
 - Secret-like files (`.env` other than `.env.example`, private keys and certificates) are excluded.
 - File reads are limited to allowlisted text extensions and 256 KiB per file. No binary asset contents are read.
 - The current analysis is structural and deterministic. It reports file evidence by specialist scope; it is not an LLM-generated code review.
+- Specialist scope references: `docs/PROJECT_BASELINE.md`, `docs/opengoal/README.md`, `docs/environment/README.md`, `docs/gameplay/README.md`, `docs/qa/README.md`, and `docs/git-build/README.md`.
 
 ## Safety boundary
 
