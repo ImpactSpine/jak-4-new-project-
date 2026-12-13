@@ -87,7 +87,7 @@ def test_orchestrator_failure_uses_fallback_and_retry_reuses_specialists(tmp_pat
 
     fake_client = FakeClient()
     fake_client.responses = FailSixthResponses()
-    monkeypatch.setattr(ai_analysis, "_client", lambda: fake_client)
+    monkeypatch.setattr(ai_analysis, "_client", lambda provider=None: fake_client)
 
     result = ai_analysis.analyze_with_ai("Analizza stato e priorità")
     assert len(result["specialist_reports"]) == 5
