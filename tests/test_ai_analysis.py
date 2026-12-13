@@ -53,7 +53,7 @@ def test_ai_analysis_runs_five_specialists_and_orchestrator(tmp_path, monkeypatc
     monkeypatch.setenv("AI_PROVIDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
     fake_client = FakeClient()
-    monkeypatch.setattr(ai_analysis, "_client", lambda: fake_client)
+    monkeypatch.setattr(ai_analysis, "_client", lambda provider=None: fake_client)
 
     result = ai_analysis.analyze_with_ai("Analizza lo stato e le lacune del progetto")
 
