@@ -31,6 +31,11 @@ def test_lists_only_workspace_files_and_excludes_private_paths(isolated_workspac
     assert ".studio-data/tasks.jsonl" not in paths
 
 
+def test_cannot_browse_excluded_directory_directly(isolated_workspace):
+    with pytest.raises(workspace.WorkspaceError):
+        workspace.list_workspace(".git")
+
+
 def test_reads_utf8_text_file(isolated_workspace):
     result = workspace.read_workspace_file("README.md")
     assert result["content"] == "# Jak 4\n"
